@@ -14,6 +14,21 @@ const REQUEST_TIMEOUT_MS = 55000
 export class GarminAuthError extends Error {}
 
 export const getSettings = () => db.settings.get('garmin')
+
+/**
+ * Pasted values often carry invisible characters (direction marks from a Hebrew UI, zero-width spaces, line breaks).
+ * The secret, the token and the URL are plain ASCII, so keep only visible ASCII. Without this, Safari refuses to send
+ * the Authorization header and the request never leaves the phone.
+ */
+export const clean = (v: string) => v.replace(/[^\x21-\x7E]/g, '')
+
+function timeoutSignal(ms: number): AbortSignal {
+  // AbortSignal.timeout is missing on older iOS.
+  if ('timeout' in AbortSignal) return AbortSignal.timeout(ms)
+  const c = new AbortController()
+  setTimeout(() => c.abort(new DOMException('timeout', 'TimeoutError')), ms)
+  return c.signal
+}
 export const isConfigured = (s?: Settings) => !!(s?.serverUrl && s.appSecret && s.tokens)
 
 async function call<T>(path: string, body: object): Promise<T & { tokens?: string | null }> {
@@ -21,15 +36,16 @@ async function call<T>(path: string, body: object): Promise<T & { tokens?: strin
   const s = (await getSettings())!
   let res: Response
   try {
-    res = await fetch(s.serverUrl.replace(/\/$/, '') + path, {
+    res = await fetch(clean(s.serverUrl).replace(/\/$/, '') + path, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${s.appSecret}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, tokens: s.tokens }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      headers: { Authorization: `Bearer ${clean(s.appSecret)}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, tokens: clean(s.tokens) }),
+      signal: timeoutSignal(REQUEST_TIMEOUT_MS),
     })
   } catch (e) {
-    const timeout = e instanceof DOMException && e.name === 'TimeoutError'
-    throw new Error(timeout ? 'השרת לא ענה בזמן – נסי שוב' : 'אין חיבור לשרת (בדקי אינטרנט וכתובת)')
+    const name = e instanceof Error || e instanceof DOMException ? e.name : ''
+    if (name === 'TimeoutError' || name === 'AbortError') throw new Error('השרת לא ענה בזמן – נסי שוב')
+    throw new Error(`אין חיבור לשרת (בדקי אינטרנט וכתובת) [${name}: ${e instanceof Error ? e.message : String(e)}]`)
   }
   const json = await res.json().catch(() => ({}))
   if (res.status === 401 && json.detail === 'garmin_auth') throw new GarminAuthError('צריך להתחבר מחדש לגרמין')
@@ -115,5 +131,6 @@ async function pushPendingWeights() {
 
 export async function saveSettings(patch: Pick<Settings, 'serverUrl' | 'appSecret' | 'tokens'>) {
   const existing = await getSettings()
-  await db.settings.put({ ...(existing ?? { key: 'garmin' }), ...patch, key: 'garmin', lastError: undefined })
+  const cleaned = { serverUrl: clean(patch.serverUrl).replace(/\/$/, ''), appSecret: clean(patch.appSecret), tokens: clean(patch.tokens) }
+  await db.settings.put({ ...(existing ?? { key: 'garmin' }), ...cleaned, key: 'garmin', lastError: undefined })
 }

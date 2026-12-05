@@ -4,7 +4,7 @@ import { db } from '../db'
 import { CONFIG } from '../engine/config'
 import { trendSeries } from '../engine/trend'
 import { exportBackup, importBackup } from '../lib/backup'
-import { getSettings, isConfigured, queueWeight, saveSettings, syncGarmin, useSyncState } from '../lib/garmin'
+import { clean, getSettings, isConfigured, queueWeight, saveSettings, syncGarmin, useSyncState } from '../lib/garmin'
 import { parse, today } from '../lib/dates'
 import { ACTIVITY_LABELS } from '../lib/labels'
 import type { Profile as P } from '../types'
@@ -149,7 +149,12 @@ function GarminCard() {
       setHealth(`חסר: ${missing.join(', ')}. אם הדבקת ולא הופיע כלום – נסי לחיצה ארוכה בשדה ← הדבק.`)
       return
     }
-    const url = f.serverUrl.trim().replace(/\/$/, '')
+    const secretLen = clean(f.appSecret).length
+    if (secretLen !== 48) {
+      setHealth(`הקוד הסודי צריך להיות 48 תווים, והוזנו ${secretLen}. כנראה שההעתקה לא הייתה מלאה.`)
+      return
+    }
+    const url = clean(f.serverUrl).replace(/\/$/, '')
     try {
       const r = await fetch(url + '/health')
       if (!r.ok) throw new Error(String(r.status))
