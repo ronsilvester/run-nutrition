@@ -24,7 +24,8 @@ describe('inferType', () => {
   it('reads intervals, long and tempo from the watch', () => {
     expect(inferType(act({ anaerobicTE: 3 }))).toBe('intervals')
     expect(inferType(act({ durationMin: 100 }))).toBe('long')
-    expect(inferType(act({ aerobicTE: 3.8 }))).toBe('tempo')
+    expect(inferType(act({ zoneMin: [0, 10, 30, 15, 0] }))).toBe('tempo')
+    expect(inferType(act({ aerobicTE: 5, zoneMin: [2, 51, 8, 0, 0] }))).toBe('easy') // saturated TE ignored
     expect(inferType(act({}))).toBe('easy')
     expect(inferType(act({ kind: 'walk' }))).toBeNull()
   })

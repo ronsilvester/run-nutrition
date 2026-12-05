@@ -15,15 +15,20 @@ export function zoneLoad(a: GarminActivity, c: Config = CONFIG): number | undefi
   return load > 0 ? Math.round(load) : undefined
 }
 
-/** Which planned type an activity fulfils (or is, when nothing was planned). Walks are daily activity, not workouts. */
-export function inferType(a: GarminActivity): WorkoutType | null {
+/**
+ * Which planned type an activity fulfils (or is, when nothing was planned). Walks are daily activity, not workouts.
+ * Intensity comes from time in HR zones: Garmin's Training Effect saturates when HR settings are off.
+ */
+export function inferType(a: GarminActivity, c: Config = CONFIG): WorkoutType | null {
   if (a.kind === 'walk') return null
   if (a.kind === 'strength') return 'strength'
   if (a.kind === 'cross') return 'cross'
   const dur = a.durationMin ?? 0
-  if ((a.anaerobicTE ?? 0) >= 2.5) return 'intervals'
+  const perMin = dur ? (zoneLoad(a, c) ?? 0) / dur : 0
+  const z5 = a.zoneMin?.[4] ?? 0
+  if ((a.anaerobicTE ?? 0) >= 2.5 || (dur < 90 && z5 >= 0.12 * dur)) return 'intervals'
   if (dur >= 90) return 'long'
-  if ((a.aerobicTE ?? 0) >= 3.5) return 'tempo'
+  if (perMin >= 1.35) return 'tempo'
   return 'easy'
 }
 
@@ -59,7 +64,7 @@ export function matchActivities(
 
   for (const a of [...activities].sort((x, y) => (x.date + (x.time ?? '')).localeCompare(y.date + (y.time ?? '')))) {
     if (linked.has(a.id)) continue
-    const type = inferType(a)
+    const type = inferType(a, c)
     if (!type) continue
     const slot = open.find((w) => w.date === a.date && !changed.has(w) && family(w.type, c) === family(type, c))
     if (slot) {
