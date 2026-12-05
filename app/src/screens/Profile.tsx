@@ -140,6 +140,15 @@ function GarminCard() {
 
   async function save() {
     setHealth(null)
+    const missing = [
+      !f.serverUrl.trim() && 'כתובת השרת',
+      !f.appSecret.trim() && 'קוד סודי',
+      !f.tokens.trim() && !settings?.tokens && 'טוקן גרמין',
+    ].filter(Boolean)
+    if (missing.length) {
+      setHealth(`חסר: ${missing.join(', ')}. אם הדבקת ולא הופיע כלום – נסי לחיצה ארוכה בשדה ← הדבק.`)
+      return
+    }
     const url = f.serverUrl.trim().replace(/\/$/, '')
     try {
       const r = await fetch(url + '/health')
@@ -176,7 +185,7 @@ function GarminCard() {
             <textarea dir="ltr" className="token" rows={3} autoComplete="off" spellCheck={false} value={f.tokens} onChange={(e) => setForm({ ...f, tokens: e.target.value })} /></label>
           {health && <p className="note">{health}</p>}
           <div className="row">
-            <button className="btn primary grow" disabled={!f.serverUrl || !f.appSecret || (!f.tokens && !settings?.tokens)} onClick={save}>שמירה וסנכרון</button>
+            <button className="btn primary grow" onClick={save}>שמירה וסנכרון</button>
             {form && <button className="btn ghost" onClick={() => setForm(null)}>ביטול</button>}
           </div>
         </div>
