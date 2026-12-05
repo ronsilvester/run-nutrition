@@ -7,18 +7,30 @@ import { addDays, today } from './dates'
 const FIRST_SYNC_DAYS = 30
 const OVERLAP_DAYS = 2 // re-fetch the last days: the watch may upload late
 const FIRST_SYNC_WAIT_MS = 12000
+/** Days per request: each day is several Garmin calls, and iOS gives up on a request after about a minute. */
+const CHUNK_DAYS = 7
+const REQUEST_TIMEOUT_MS = 55000
 
 export class GarminAuthError extends Error {}
 
 export const getSettings = () => db.settings.get('garmin')
 export const isConfigured = (s?: Settings) => !!(s?.serverUrl && s.appSecret && s.tokens)
 
-async function call<T>(s: Settings, path: string, body: object): Promise<T & { tokens?: string | null }> {
-  const res = await fetch(s.serverUrl.replace(/\/$/, '') + path, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${s.appSecret}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...body, tokens: s.tokens }),
-  })
+async function call<T>(path: string, body: object): Promise<T & { tokens?: string | null }> {
+  // Read settings fresh every call: the previous call may have rotated the Garmin tokens.
+  const s = (await getSettings())!
+  let res: Response
+  try {
+    res = await fetch(s.serverUrl.replace(/\/$/, '') + path, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${s.appSecret}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, tokens: s.tokens }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+  } catch (e) {
+    const timeout = e instanceof DOMException && e.name === 'TimeoutError'
+    throw new Error(timeout ? 'השרת לא ענה בזמן – נסי שוב' : 'אין חיבור לשרת (בדקי אינטרנט וכתובת)')
+  }
   const json = await res.json().catch(() => ({}))
   if (res.status === 401 && json.detail === 'garmin_auth') throw new GarminAuthError('צריך להתחבר מחדש לגרמין')
   if (res.status === 401) throw new Error('הקוד הסודי של השרת לא תואם')
@@ -46,15 +58,21 @@ export function syncGarmin(): Promise<void> {
       if (!isConfigured(s)) return
       set({ running: true })
       const to = today()
-      const from = s!.lastSyncDate ? addDays(s!.lastSyncDate, -OVERLAP_DAYS) : addDays(to, -FIRST_SYNC_DAYS)
-      const res = await call<{ days: GarminDay[]; activities: GarminActivity[] }>(s!, '/sync', { from, to })
-      await db.transaction('rw', [db.garminDaily, db.garminActivities, db.workouts], async () => {
-        await db.garminDaily.bulkPut(res.days)
-        await db.garminActivities.bulkPut(res.activities)
-        const workouts = await db.workouts.where('date').between(from, addDays(to, 1)).toArray()
-        const syncedDays = res.days.filter((d) => d.activeKcal != null).map((d) => d.date)
-        await db.workouts.bulkPut(matchActivities(workouts, res.activities, syncedDays, to))
-      })
+      let from = s!.lastSyncDate ? addDays(s!.lastSyncDate, -OVERLAP_DAYS) : addDays(to, -FIRST_SYNC_DAYS)
+      // Oldest first, a week per request; progress is saved after each, so a failure resumes where it stopped.
+      while (from <= to) {
+        const end = addDays(from, CHUNK_DAYS - 1) < to ? addDays(from, CHUNK_DAYS - 1) : to
+        const res = await call<{ days: GarminDay[]; activities: GarminActivity[] }>('/sync', { from, to: end })
+        await db.transaction('rw', [db.garminDaily, db.garminActivities, db.workouts], async () => {
+          await db.garminDaily.bulkPut(res.days)
+          await db.garminActivities.bulkPut(res.activities)
+          const workouts = await db.workouts.where('date').between(from, addDays(end, 1)).toArray()
+          const syncedDays = res.days.filter((d) => d.activeKcal != null).map((d) => d.date)
+          await db.workouts.bulkPut(matchActivities(workouts, res.activities, syncedDays, to))
+        })
+        if (end < to) await db.settings.update('garmin', { lastSyncDate: end })
+        from = addDays(end, 1)
+      }
       await pushPendingWeights()
       await db.settings.update('garmin', { lastSyncDate: to, lastSyncAt: Date.now(), lastError: undefined })
       set({ running: false })
@@ -89,7 +107,7 @@ async function pushPendingWeights() {
   const s = await getSettings()
   if (!isConfigured(s) || !s!.pendingWeights?.length) return
   for (const w of s!.pendingWeights) {
-    await call(await getSettings() as Settings, '/weight', w)
+    await call('/weight', w)
     const now = await getSettings()
     await db.settings.update('garmin', { pendingWeights: (now?.pendingWeights ?? []).filter((x) => x.date !== w.date) })
   }
