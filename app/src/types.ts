@@ -1,0 +1,191 @@
+/** Nutrient values per 100 g. iron and calcium are in mg; null = unknown (not zero). */
+export interface Nutrients {
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  fiber: number | null
+  iron: number | null
+  calcium: number | null
+}
+
+export interface Unit {
+  name: string
+  grams: number
+}
+
+export interface Category {
+  id?: number
+  name: string
+  order: number
+}
+
+export interface Product {
+  id?: number
+  name: string
+  brand?: string
+  categoryId: number
+  barcode?: string
+  source: 'off' | 'manual'
+  per100: Nutrients
+  units: Unit[]
+  lastUsed?: number
+}
+
+export type MealSlot = 'breakfast' | 'snack' | 'lunch' | 'preWorkout' | 'postWorkout' | 'dinner'
+
+export interface FoodEntry {
+  id?: number
+  date: string
+  slot: MealSlot
+  productId?: number
+  name: string
+  grams: number
+  qty: number
+  unitLabel: string
+  /** Snapshot, so editing a product never changes history. */
+  per100: Nutrients
+  createdAt: number
+}
+
+export interface TemplateItem {
+  productId: number
+  qty: number
+  unitLabel: string
+  grams: number
+}
+
+export interface MealTemplate {
+  id?: number
+  name: string
+  slot: MealSlot
+  items: TemplateItem[]
+}
+
+export interface WaterEntry {
+  id?: number
+  date: string
+  ml: number
+  createdAt: number
+}
+
+export type WorkoutType = 'easy' | 'tempo' | 'intervals' | 'long' | 'race' | 'strength' | 'cross' | 'rest'
+
+export interface Workout {
+  id?: number
+  date: string
+  type: WorkoutType
+  time?: string
+  durationMin?: number
+  distanceKm?: number
+  notes?: string
+  status: 'planned' | 'done' | 'skipped'
+  actual?: {
+    durationMin?: number
+    distanceKm?: number
+    avgHr?: number
+    /** Gross kcal, as the watch reports it. */
+    kcal?: number
+    /** Heart-rate-zone load (same scale as planned load). */
+    load?: number
+    sweatMl?: number
+  }
+  garminActivityId?: number
+  /** Set by sync when a planned workout had no matching activity. */
+  autoSkipped?: boolean
+}
+
+export interface GarminDay {
+  date: string
+  bmrKcal: number | null
+  activeKcal: number | null
+  totalKcal: number | null
+  steps: number | null
+  restingHr: number | null
+  bodyBattery: number | null
+  hrv: number | null
+  sleepMin: number | null
+}
+
+export interface GarminActivity {
+  id: number
+  date: string
+  time: string | null
+  name: string | null
+  typeKey: string
+  kind: 'run' | 'walk' | 'strength' | 'cross'
+  durationMin: number | null
+  distanceKm: number | null
+  avgHr: number | null
+  kcal: number | null
+  activeKcal: number | null
+  aerobicTE: number | null
+  anaerobicTE: number | null
+  trainingLoad: number | null
+  sweatMl: number | null
+  zoneMin: (number | null)[] | null
+}
+
+export interface Settings {
+  key: 'garmin'
+  serverUrl: string
+  appSecret: string
+  /** Garmin tokens (base64). Rotated by the server; never leaves the phone except to our relay. */
+  tokens: string
+  lastSyncDate?: string
+  lastSyncAt?: number
+  lastError?: string
+  pendingWeights?: { date: string; kg: number }[]
+}
+
+export type Sex = 'female' | 'male'
+
+export interface Profile {
+  id: 'me'
+  sex: Sex
+  birthDate: string
+  heightCm: number
+  bodyFatPct?: number
+  /** 0..3: daily activity without workouts. Replaced by Garmin data in phase 2. */
+  activityLevel: number
+  /** Target weekly loss, % of body weight. Capped by config. 0 = maintain. */
+  goalRatePct: number
+}
+
+export interface WeightEntry {
+  id?: number
+  date: string
+  kg: number
+}
+
+export interface DailyTargets {
+  date: string
+  computedAt: number
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  fiber: number
+  iron: number
+  calcium: number
+  waterMl: number
+  // Explanation / weekly bookkeeping
+  trendKg: number
+  load: number
+  bmr: number
+  neat: number
+  exerciseNet: number
+  plannedExpenditure: number
+  deficit: number
+  weeklyAdjustment: number
+  eaFloorApplied: boolean
+  estimated: boolean
+  notes: string[]
+}
+
+export interface Recommendation {
+  when: 'before' | 'during' | 'after' | 'tomorrow' | 'day'
+  title: string
+  text: string
+  source: string
+}

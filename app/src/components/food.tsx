@@ -1,0 +1,202 @@
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../db'
+import { GRAM_UNIT, fmt, gramsFor, scale, sum } from '../lib/nutrition'
+import { SLOT_LABEL, SLOTS } from '../lib/labels'
+import type { ProductDraft } from '../lib/off'
+import type { FoodEntry, MealSlot, MealTemplate, Product, TemplateItem } from '../types'
+import { ProductEditor } from './ProductEditor'
+import { ProductFinder } from './ProductFinder'
+import { Sheet } from './ui'
+
+function MacroLine({ t }: { t: ReturnType<typeof scale> }) {
+  return (
+    <p className="macro-line">
+      <b>{fmt(t.kcal)}</b> קק"ל · חלבון <b>{fmt(t.protein, 1)}</b> · פחמ' <b>{fmt(t.carbs, 1)}</b> · שומן <b>{fmt(t.fat, 1)}</b>
+    </p>
+  )
+}
+
+function SlotSelect({ value, onChange }: { value: MealSlot; onChange: (s: MealSlot) => void }) {
+  return (
+    <label className="field"><span>ארוחה</span>
+      <select value={value} onChange={(e) => onChange(e.target.value as MealSlot)}>
+        {SLOTS.map((s) => <option key={s} value={s}>{SLOT_LABEL[s]}</option>)}
+      </select>
+    </label>
+  )
+}
+
+/** Amount in units or grams. */
+export function QuantityPicker({ product, initial, slot: slot0, onClose, onConfirm, onDelete, confirmLabel = 'הוספה' }: {
+  product: Product
+  initial?: { qty: number; unitLabel: string }
+  slot?: MealSlot
+  onClose: () => void
+  onConfirm: (v: { qty: number; unitLabel: string; grams: number; slot: MealSlot }) => void
+  onDelete?: () => void
+  confirmLabel?: string
+}) {
+  const defUnit = product.units[0]?.name ?? GRAM_UNIT
+  const [unitLabel, setUnit] = useState(initial?.unitLabel ?? defUnit)
+  const [qty, setQty] = useState<number | undefined>(initial?.qty ?? (defUnit === GRAM_UNIT ? 100 : 1))
+  const [slot, setSlot] = useState<MealSlot>(slot0 ?? 'breakfast')
+  const grams = gramsFor(product, qty ?? 0, unitLabel)
+  const step = unitLabel === GRAM_UNIT ? 10 : 0.5
+
+  return (
+    <Sheet title={product.name} onClose={onClose}
+      footer={<>
+        {onDelete && <button className="btn danger" onClick={onDelete}>מחיקה</button>}
+        <button className="btn primary grow" disabled={!qty} onClick={() => onConfirm({ qty: qty!, unitLabel, grams, slot })}>{confirmLabel}</button>
+      </>}>
+      <div className="chips">
+        {[...product.units.map((u) => u.name), GRAM_UNIT].map((u) => (
+          <button key={u} className={u === unitLabel ? 'chip on' : 'chip'}
+            onClick={() => { setUnit(u); if (u === GRAM_UNIT) setQty(Math.round(grams) || 100); else if (unitLabel === GRAM_UNIT) setQty(1) }}>
+            {u}{u !== GRAM_UNIT && ` (${product.units.find((x) => x.name === u)?.grams} ג')`}
+          </button>
+        ))}
+      </div>
+      <div className="stepper">
+        <button className="btn round" onClick={() => setQty(Math.max(0, (qty ?? 0) - step))}>−</button>
+        <input type="number" inputMode="decimal" value={qty ?? ''} onChange={(e) => setQty(e.target.value ? Number(e.target.value) : undefined)} />
+        <button className="btn round" onClick={() => setQty((qty ?? 0) + step)}>+</button>
+      </div>
+      <p className="muted center">{unitLabel !== GRAM_UNIT && `${fmt(grams)} ג' · `}</p>
+      <MacroLine t={scale(product.per100, grams)} />
+      {slot0 && <SlotSelect value={slot} onChange={setSlot} />}
+    </Sheet>
+  )
+}
+
+export async function logProduct(date: string, slot: MealSlot, product: Product, qty: number, unitLabel: string, grams: number) {
+  await db.food.add({
+    date, slot, productId: product.id, name: product.name, qty, unitLabel, grams, per100: product.per100, createdAt: Date.now(),
+  })
+  if (product.id != null) await db.products.update(product.id, { lastUsed: Date.now() })
+}
+
+/** Full add-food flow: find → (create) → amount → log. */
+export function AddFood({ date, slot, onClose }: { date: string; slot: MealSlot; onClose: () => void }) {
+  const [draft, setDraft] = useState<ProductDraft | null>(null)
+  const [picked, setPicked] = useState<Product | null>(null)
+
+  if (picked) {
+    return (
+      <QuantityPicker product={picked} slot={slot} onClose={() => setPicked(null)}
+        onConfirm={async ({ qty, unitLabel, grams, slot }) => { await logProduct(date, slot, picked, qty, unitLabel, grams); onClose() }} />
+    )
+  }
+  if (draft) return <ProductEditor initial={draft} onClose={() => setDraft(null)} onSaved={setPicked} />
+  return (
+    <Sheet title={`הוספה ל${SLOT_LABEL[slot]}`} onClose={onClose}>
+      <ProductFinder onPickSaved={setPicked} onNewDraft={setDraft} />
+    </Sheet>
+  )
+}
+
+/** Edit an already logged entry. */
+export function EditEntry({ entry, onClose }: { entry: FoodEntry; onClose: () => void }) {
+  const product = useLiveQuery(async () => (entry.productId != null ? (await db.products.get(entry.productId)) ?? null : null), [entry.productId])
+  if (product === undefined) return null
+  // Product deleted since: allow grams-only edit using the snapshot.
+  const p: Product = product ?? { name: entry.name, categoryId: 0, source: 'manual', per100: entry.per100, units: [] }
+  return (
+    <QuantityPicker product={{ ...p, per100: entry.per100 }} initial={{ qty: entry.qty, unitLabel: entry.unitLabel }} slot={entry.slot}
+      confirmLabel="עדכון" onClose={onClose}
+      onDelete={async () => { await db.food.delete(entry.id!); onClose() }}
+      onConfirm={async ({ qty, unitLabel, grams, slot }) => { await db.food.update(entry.id!, { qty, unitLabel, grams, slot }); onClose() }} />
+  )
+}
+
+/** Tap a recurring meal → quickly adjust amounts → log all items. */
+export function TemplateQuickEdit({ template, date, onClose }: { template: MealTemplate; date: string; onClose: () => void }) {
+  const products = useLiveQuery(() => db.products.bulkGet(template.items.map((i) => i.productId)), [template]) ?? []
+  const [items, setItems] = useState<TemplateItem[]>(template.items)
+  const [slot, setSlot] = useState<MealSlot>(template.slot)
+
+  const rows = items.map((it, i) => ({ it, i, p: products.find((p) => p?.id === it.productId) })).filter((r) => r.p)
+  const total = sum(rows.map(({ it, p }) => ({ per100: p!.per100, grams: gramsFor(p!, it.qty, it.unitLabel) })))
+
+  const bump = (i: number, dir: 1 | -1) => setItems(items.map((it, j) => {
+    if (j !== i) return it
+    const step = it.unitLabel === GRAM_UNIT ? 10 : 0.5
+    return { ...it, qty: Math.max(0, Math.round((it.qty + dir * step) * 10) / 10) }
+  }))
+
+  async function confirm() {
+    for (const { it, p } of rows) {
+      if (it.qty > 0) await logProduct(date, slot, p!, it.qty, it.unitLabel, gramsFor(p!, it.qty, it.unitLabel))
+    }
+    onClose()
+  }
+
+  return (
+    <Sheet title={template.name} onClose={onClose} footer={<button className="btn primary grow" onClick={confirm}>הוספה ליומן</button>}>
+      <ul className="list">
+        {rows.map(({ it, i, p }) => (
+          <li key={i} className="list-item static">
+            <span className={it.qty === 0 ? 'muted strike' : ''}>{p!.name}</span>
+            <span className="mini-stepper">
+              <button className="btn round sm" onClick={() => bump(i, -1)}>−</button>
+              <span className="qty">{it.qty} {it.unitLabel}</span>
+              <button className="btn round sm" onClick={() => bump(i, 1)}>+</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {rows.length < items.length && <p className="note">חלק מהמוצרים בארוחה נמחקו ולא יתווספו.</p>}
+      <MacroLine t={total} />
+      <SlotSelect value={slot} onChange={setSlot} />
+    </Sheet>
+  )
+}
+
+/** Build or edit a recurring meal from saved products. */
+export function TemplateEditor({ initial, onClose }: { initial: MealTemplate; onClose: () => void }) {
+  const [t, setT] = useState<MealTemplate>(initial)
+  const [adding, setAdding] = useState(false)
+  const [picked, setPicked] = useState<Product | null>(null)
+  const [draft, setDraft] = useState<ProductDraft | null>(null)
+  const products = useLiveQuery(() => db.products.bulkGet(t.items.map((i) => i.productId)), [t.items]) ?? []
+
+  if (picked) {
+    return <QuantityPicker product={picked} onClose={() => setPicked(null)}
+      onConfirm={({ qty, unitLabel, grams }) => { setT({ ...t, items: [...t.items, { productId: picked.id!, qty, unitLabel, grams }] }); setPicked(null); setAdding(false) }} />
+  }
+  if (draft) return <ProductEditor initial={draft} onClose={() => setDraft(null)} onSaved={setPicked} />
+  if (adding) {
+    return <Sheet title="הוספת מוצר לארוחה" onClose={() => setAdding(false)}><ProductFinder onPickSaved={setPicked} onNewDraft={setDraft} /></Sheet>
+  }
+
+  async function save() {
+    if (!t.name.trim() || !t.items.length) return
+    await db.templates.put({ ...t, name: t.name.trim() })
+    onClose()
+  }
+  async function remove() {
+    if (t.id != null && confirm(`למחוק את הארוחה "${t.name}"?`)) { await db.templates.delete(t.id); onClose() }
+  }
+
+  return (
+    <Sheet title={t.id ? 'עריכת ארוחה קבועה' : 'ארוחה קבועה חדשה'} onClose={onClose}
+      footer={<>
+        {t.id != null && <button className="btn danger" onClick={remove}>מחיקה</button>}
+        <button className="btn primary grow" disabled={!t.name.trim() || !t.items.length} onClick={save}>שמירה</button>
+      </>}>
+      <label className="field"><span>שם</span><input value={t.name} placeholder="למשל: בוקר רגיל" onChange={(e) => setT({ ...t, name: e.target.value })} /></label>
+      <SlotSelect value={t.slot} onChange={(slot) => setT({ ...t, slot })} />
+      <h3>פריטים</h3>
+      <ul className="list">
+        {t.items.map((it, i) => (
+          <li key={i} className="list-item static">
+            <span>{products[i]?.name ?? 'מוצר שנמחק'} · {it.qty} {it.unitLabel}</span>
+            <button className="icon-btn" onClick={() => setT({ ...t, items: t.items.filter((_, j) => j !== i) })} aria-label="הסרה">✕</button>
+          </li>
+        ))}
+      </ul>
+      <button className="btn" onClick={() => setAdding(true)}>+ הוספת מוצר</button>
+    </Sheet>
+  )
+}
