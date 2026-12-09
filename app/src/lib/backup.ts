@@ -1,3 +1,5 @@
+import { SLOT_LABEL } from './labels'
+import type { MealTemplate } from '../types'
 import { db } from '../db'
 import { today } from './dates'
 
@@ -29,7 +31,10 @@ export async function importBackup(file: File): Promise<void> {
   await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
     for (const t of TABLES) {
       await db.table(t).clear()
-      if (json.data[t]?.length) await db.table(t).bulkPut(json.data[t])
+      let rows = json.data[t]
+      // Older backups: recurring meals had a slot instead of a category.
+      if (t === 'templates' && rows) rows = rows.map((r: MealTemplate) => ({ ...r, category: r.category || (r.slot && SLOT_LABEL[r.slot]) || 'אחר' }))
+      if (rows?.length) await db.table(t).bulkPut(rows)
     }
     const s = await db.settings.get('garmin')
     if (keep && s) await db.settings.put({ ...s, tokens: s.tokens || keep.tokens, appSecret: s.appSecret || keep.appSecret })

@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import type { ProductDraft } from '../lib/off'
-import { SLOT_LABEL } from '../lib/labels'
 import type { Category, MealTemplate, Product } from '../types'
 import { ProductEditor } from '../components/ProductEditor'
 import { ProductFinder, SavedList } from '../components/ProductFinder'
@@ -27,8 +26,7 @@ function ProductsTab() {
   const [adding, setAdding] = useState(false)
   return (
     <>
-      <button className="btn primary wide" onClick={() => setAdding(true)}>+ מוצר חדש</button>
-      <SavedList onPick={setEditing} />
+      <SavedList onPick={setEditing} action={<button className="btn primary wide" onClick={() => setAdding(true)}>+ מוצר חדש (ברקוד, חיפוש או ידני)</button>} />
       {adding && (
         <Sheet title="מוצר חדש" onClose={() => setAdding(false)}>
           <ProductFinder initialMode="scan" onPickSaved={(p) => { setAdding(false); setEditing(p) }} onNewDraft={(d) => { setAdding(false); setEditing(d) }} />
@@ -42,23 +40,39 @@ function ProductsTab() {
 function TemplatesTab() {
   const templates = useLiveQuery(() => db.templates.toArray(), []) ?? []
   const [edit, setEdit] = useState<MealTemplate | null>(null)
+  const groups = groupTemplates(templates)
   return (
     <>
-      <button className="btn primary wide" onClick={() => setEdit({ name: '', slot: 'breakfast', items: [] })}>+ ארוחה קבועה</button>
-      <p className="muted small">אפשר גם לשמור ארוחה שהזנת במסך "היום" כארוחה קבועה.</p>
-      <ul className="list">
-        {templates.map((t) => (
-          <li key={t.id}>
-            <button className="list-item" onClick={() => setEdit(t)}>
-              <strong>{t.name}</strong>
-              <span className="muted small">{SLOT_LABEL[t.slot]} · {t.items.length} פריטים</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <button className="btn primary wide" onClick={() => setEdit({ name: '', category: 'בוקר', items: [] })}>+ ארוחה קבועה</button>
+      {templates.length === 0 && <p className="muted small">ארוחה קבועה היא שילוב של כמה מוצרים שנוסף ליומן בלחיצה אחת.</p>}
+      {groups.map(([cat, ts]) => (
+        <section key={cat}>
+          <h3 className="group-title">{cat}</h3>
+          <ul className="list">
+            {ts.map((t) => (
+              <li key={t.id}>
+                <button className="list-item" onClick={() => setEdit(t)}>
+                  <strong>{t.name}</strong>
+                  <span className="muted small">{t.items.length} פריטים{t.uses ? ` · ${t.uses} פעמים` : ''}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
       {edit && <TemplateEditor initial={edit} onClose={() => setEdit(null)} />}
     </>
   )
+}
+
+/** Categories ordered by total use, meals inside by use. */
+export function groupTemplates(templates: MealTemplate[]): [string, MealTemplate[]][] {
+  const m = new Map<string, MealTemplate[]>()
+  for (const t of templates) m.set(t.category || 'אחר', [...(m.get(t.category || 'אחר') ?? []), t])
+  const total = (ts: MealTemplate[]) => ts.reduce((s, t) => s + (t.uses ?? 0), 0)
+  return [...m.entries()]
+    .map(([c, ts]) => [c, [...ts].sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0) || a.name.localeCompare(b.name, 'he'))] as [string, MealTemplate[]])
+    .sort((a, b) => total(b[1]) - total(a[1]) || a[0].localeCompare(b[0], 'he'))
 }
 
 function CategoriesTab() {

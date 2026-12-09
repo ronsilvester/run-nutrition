@@ -6,6 +6,7 @@ import { emptyNutrients } from '../lib/nutrition'
 import type { Product } from '../types'
 import { BarcodeScanner } from './BarcodeScanner'
 import { Segmented } from './ui'
+import { isHighProtein, isPreWorkout, kcalMismatch } from '../lib/tags'
 
 type Mode = 'saved' | 'search' | 'scan' | 'manual'
 
@@ -34,10 +35,10 @@ export function ProductFinder({ onPickSaved, onNewDraft, initialMode = 'saved' }
   )
 }
 
-export function SavedList({ onPick }: { onPick: (p: Product) => void }) {
+export function SavedList({ onPick, action }: { onPick: (p: Product) => void; action?: React.ReactNode }) {
   const categories = useLiveQuery(() => db.categories.orderBy('order').toArray(), []) ?? []
   const products = useLiveQuery(() => db.products.toArray(), []) ?? []
-  const [cat, setCat] = useState<number | 'recent'>('recent')
+  const [cat, setCat] = useState<number | 'top'>('top')
   const [q, setQ] = useState('')
 
   const list = useMemo(() => {
@@ -45,16 +46,18 @@ export function SavedList({ onPick }: { onPick: (p: Product) => void }) {
     if (q.trim()) {
       const s = q.trim().toLowerCase()
       l = l.filter((p) => p.name.toLowerCase().includes(s) || p.brand?.toLowerCase().includes(s))
-    } else if (cat !== 'recent') l = l.filter((p) => p.categoryId === cat)
-    return [...l].sort((a, b) => (q || cat !== 'recent' ? a.name.localeCompare(b.name, 'he') : (b.lastUsed ?? 0) - (a.lastUsed ?? 0)))
+    } else if (cat !== 'top') l = l.filter((p) => p.categoryId === cat)
+    // Most used first everywhere; name breaks ties.
+    return [...l].sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0) || (b.lastUsed ?? 0) - (a.lastUsed ?? 0) || a.name.localeCompare(b.name, 'he'))
   }, [products, cat, q])
 
   return (
     <>
-      <input className="search" placeholder="חיפוש במוצרים השמורים" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="search" type="search" placeholder="🔍 חיפוש לפי שם או מותג" aria-label="חיפוש במוצרים השמורים" value={q} onChange={(e) => setQ(e.target.value)} />
+      {action}
       {!q && (
         <div className="chips">
-          <button className={cat === 'recent' ? 'chip on' : 'chip'} onClick={() => setCat('recent')}>אחרונים</button>
+          <button className={cat === 'top' ? 'chip on' : 'chip'} onClick={() => setCat('top')}>הכי בשימוש</button>
           {categories.map((c) => (
             <button key={c.id} className={cat === c.id ? 'chip on' : 'chip'} onClick={() => setCat(c.id!)}>{c.name}</button>
           ))}
@@ -68,6 +71,7 @@ export function SavedList({ onPick }: { onPick: (p: Product) => void }) {
               <span>
                 <strong>{p.name}</strong>
                 {p.brand && <span className="muted"> · {p.brand}</span>}
+                <ProductTags n={p.per100} />
               </span>
               <span className="muted small">
                 {p.units[0] ? `${p.units[0].name} ${p.units[0].grams} ג'` : `${Math.round(p.per100.kcal)} קק"ל ל-100 ג'`}
@@ -139,4 +143,13 @@ function Scan({ onPickSaved, onDraft }: { onPickSaved: (p: Product) => void; onD
     }
   }, [onPickSaved, onDraft])
   return status ? <p className="muted empty">{status}</p> : <BarcodeScanner onCode={onCode} />
+}
+
+export function ProductTags({ n }: { n: Product['per100'] }) {
+  const tags: [string, string][] = []
+  if (isHighProtein(n)) tags.push(['tag-protein', 'עשיר בחלבון'])
+  if (isPreWorkout(n)) tags.push(['tag-pre', 'לפני אימון'])
+  if (kcalMismatch(n)) tags.push(['tag-warn', '⚠ לבדוק ערכים'])
+  if (!tags.length) return null
+  return <span className="tags">{tags.map(([c, l]) => <span key={c} className={`tag ${c}`}>{l}</span>)}</span>
 }

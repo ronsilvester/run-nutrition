@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie'
 import type {
   Category, DailyTargets, FoodEntry, GarminActivity, GarminDay, MealTemplate, Product, Profile, Settings, WaterEntry, WeightEntry, Workout,
 } from './types'
+import { SLOT_LABEL } from './lib/labels'
 
 export const db = new Dexie('fuel') as Dexie & {
   profile: EntityTable<Profile, 'id'>
@@ -35,6 +36,12 @@ db.version(1).stores({
 db.version(2).stores({
   workouts: '++id, date, garminActivityId',
   settings: 'key',
+})
+
+db.version(3).stores({}).upgrade(async (tx) => {
+  await tx.table('templates').toCollection().modify((t: MealTemplate) => {
+    if (!t.category) t.category = (t.slot && SLOT_LABEL[t.slot]) || 'אחר'
+  })
 })
 
 const DEFAULT_CATEGORIES = ['מוצרי חלב', 'לחמים ודגנים', 'חלבונים', 'פירות וירקות', 'תוספי ספורט', 'שתייה', 'אחר']

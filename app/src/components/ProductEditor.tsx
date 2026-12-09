@@ -5,6 +5,7 @@ import type { ProductDraft } from '../lib/off'
 import { NUTRIENT_KEYS, NUTRIENT_LABEL, NUTRIENT_UNIT } from '../lib/nutrition'
 import type { Nutrients, Product } from '../types'
 import { NumField, Sheet } from './ui'
+import { kcalMismatch } from '../lib/tags'
 
 const OPTIONAL = new Set(['fiber', 'iron', 'calcium'])
 
@@ -18,6 +19,7 @@ export function ProductEditor({ initial, onClose, onSaved }: {
   const [p, setP] = useState<ProductDraft & { id?: number }>({ ...initial, units: [...initial.units] })
   const [newUnit, setNewUnit] = useState({ name: '', grams: undefined as number | undefined })
   const categoryId = p.categoryId ?? categories[0]?.id
+  const mismatch = kcalMismatch(p.per100)
 
   const setN = (k: keyof Nutrients, v: number | undefined) =>
     setP({ ...p, per100: { ...p.per100, [k]: v ?? (OPTIONAL.has(k) ? null : 0) } })
@@ -50,6 +52,9 @@ export function ProductEditor({ initial, onClose, onSaved }: {
         <button className="btn primary grow" onClick={save} disabled={!p.name.trim()}>שמירה</button>
       </>}>
       {p.source === 'off' && <p className="note">הנתונים מ-Open Food Facts. כדאי לבדוק מול התווית ולהשלים ערכים חסרים.</p>}
+      {mismatch && p.per100.kcal + p.per100.protein + p.per100.carbs + p.per100.fat > 0 && (
+        <p className="note warn-note">⚠ הקלוריות לא מתאימות לרכיבים: לפי חלבון, פחמימות ושומן יוצא כ-{mismatch.estimated} קק"ל ל-100 ג', ורשום {Math.round(p.per100.kcal)}. כדאי לבדוק מול התווית.</p>
+      )}
       <label className="field"><span>שם</span><input value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} /></label>
       <div className="grid2">
         <label className="field"><span>מותג</span><input value={p.brand ?? ''} onChange={(e) => setP({ ...p, brand: e.target.value || undefined })} /></label>

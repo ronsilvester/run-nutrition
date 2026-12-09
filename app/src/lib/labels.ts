@@ -21,3 +21,6 @@ export function slotByTime(d = new Date()): MealSlot {
 }
 
 export const ACTIVITY_LABELS = ['יושבנית (עבודה משרדית, מעט הליכה)', 'מעט פעילה (~6–8 אלף צעדים)', 'פעילה (~10 אלף צעדים)', 'פעילה מאוד (עבודה פיזית / 14 אלף+)']
+
+/** Starting categories for recurring meals; more can be typed in. */
+export const MEAL_CATEGORIES = ['בוקר', 'ביניים', 'צהריים', 'ערב', 'לפני אימון', 'אחרי אימון']

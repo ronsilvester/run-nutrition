@@ -3,13 +3,15 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { recommendations } from '../engine/recommendations'
 import { resolve } from '../engine/engine'
-import { addDays, label, today } from '../lib/dates'
-import { SLOT_LABEL, SLOTS, WORKOUT_LABEL, slotByTime } from '../lib/labels'
+import { addDays, label, today, weekStart } from '../lib/dates'
+import { WORKOUT_LABEL } from '../lib/labels'
 import { fmt, scale, sum } from '../lib/nutrition'
 import { ensureTargets } from '../lib/targets'
 import { firstSync, getSettings, isConfigured, syncGarmin, useSyncState } from '../lib/garmin'
-import type { DailyTargets, FoodEntry, MealSlot, MealTemplate, Workout } from '../types'
-import { AddFood, EditEntry, TemplateEditor, TemplateQuickEdit } from '../components/food'
+import type { DailyTargets, FoodEntry, MealTemplate, Recommendation, Workout } from '../types'
+import { AddFood, EditEntry, TemplateQuickEdit } from '../components/food'
+import { ironTip, lowEaRecommendation, preSleepProtein, recovery } from '../engine/advice'
+import { energyAvailability } from '../lib/ea'
 import { Bar, Ring } from '../components/ui'
 import { WorkoutEditor } from './Workouts'
 import { intervalShort } from '../lib/intervals'
@@ -19,10 +21,9 @@ const WHEN_LABEL = { before: 'לפני', during: 'במהלך', after: 'אחרי'
 
 export function Today() {
   const [date, setDate] = useState(today())
-  const [adding, setAdding] = useState<MealSlot | null>(null)
+  const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<FoodEntry | null>(null)
   const [quick, setQuick] = useState<MealTemplate | null>(null)
-  const [newTemplate, setNewTemplate] = useState<MealTemplate | null>(null)
   const [editWorkout, setEditWorkout] = useState<Workout | null>(null)
   const [sheet, setSheet] = useState<'settings' | 'weight' | null>(null)
   const [preview, setPreview] = useState<DailyTargets | null>(null)
@@ -32,7 +33,8 @@ export function Today() {
   const weights = useLiveQuery(() => db.weights.count(), [])
   const entries = useLiveQuery(() => db.food.where('date').equals(date).sortBy('createdAt'), [date]) ?? []
   const water = useLiveQuery(() => db.water.where('date').equals(date).toArray(), [date]) ?? []
-  const templates = useLiveQuery(() => db.templates.toArray(), []) ?? []
+  const templates = useLiveQuery(async () => (await db.templates.toArray()).sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0)), []) ?? []
+  const ea = useLiveQuery(() => energyAvailability(date), [date])
 
   const isFuture = date > today()
   // Lock today's target on first open; future days are a live preview of the plan.
@@ -53,6 +55,13 @@ export function Today() {
   const eaten = sum(entries)
   const waterMl = water.reduce((s, w) => s + w.ml, 0)
   const recs = targets ? recommendations(todayWs, tomorrowWs, targets.trendKg) : []
+  const isToday = date === today()
+  const lowEa = isToday && ea?.warn ? lowEaRecommendation(ea.avg!) : null
+  const tips = [
+    targets && isToday ? ironTip(eaten.iron, targets.iron, todayWs.some((w) => w.type !== 'rest' && w.status !== 'skipped')) : null,
+    targets && isToday ? preSleepProtein(new Date().getHours(), targets.protein - eaten.protein) : null,
+  ].filter((r): r is Recommendation => r != null)
+  const allRecs = [...(lowEa ? [lowEa] : []), ...recs, ...tips]
 
   return (
     <div className="screen">
@@ -67,7 +76,19 @@ export function Today() {
         <SyncLine onError={() => setSheet('settings')} />
         <button className="btn sm" onClick={() => setSheet('weight')}>⚖ שקילה</button>
       </div>
-      <WatchCard date={date} />
+
+      {/* What's left today + the week */}
+      {targets ? (
+        <section className="card">
+          <div className="rings">
+            <Ring value={eaten.kcal} max={targets.kcal} label="קלוריות" unit='קק"ל' color="var(--accent)" />
+            <Ring value={eaten.protein} max={targets.protein} label="חלבון" unit="ג'" color="var(--protein)" />
+          </div>
+          <WeekLine date={date} />
+        </section>
+      ) : (
+        <section className="card"><p className="muted">כדי לחשב יעדים צריך להזין משקל (⚖ שקילה למעלה).</p></section>
+      )}
 
       {/* Workout + guidance */}
       <section className="card workout-card">
@@ -75,30 +96,23 @@ export function Today() {
           <div className="row between"><strong>אין אימון מתוכנן</strong>
             <button className="btn sm" onClick={() => setEditWorkout({ date, type: 'easy', status: 'planned' })}>+ אימון</button></div>
         ) : todayWs.map((w) => (
-          <button key={w.id} className="workout-line" onClick={() => setEditWorkout(w)}>
-            <span><strong>{WORKOUT_LABEL[w.type]}</strong> {summary(w)} {w.time && <span className="muted">· {w.time}</span>}</span>
+          <button key={w.id} className={`workout-line wchip t-${w.type}`} onClick={() => setEditWorkout(w)}>
+            <span><strong>{WORKOUT_LABEL[w.type]}</strong> {summary(w)} {w.time && <span>· {w.time}</span>}</span>
             <span className={`status ${w.status}`}>{statusLabel(w)}</span>
           </button>
         ))}
-        {recs.length > 0 && (
+        {allRecs.length > 0 && (
           <ul className="recs">
-            {recs.map((r, i) => (
-              <li key={i} className={`rec ${r.when}`}>
-                <span className="rec-when">{WHEN_LABEL[r.when]}</span>
-                <div><strong>{r.title}</strong><p>{r.text}</p><span className="source">מקור: {r.source}</span></div>
-              </li>
-            ))}
+            {allRecs.map((r, i) => <Rec key={i} r={r} />)}
           </ul>
         )}
       </section>
 
-      {/* Remaining */}
-      {targets ? (
+      <WatchRow date={date} />
+
+      {/* Nutrients */}
+      {targets && (
         <section className="card">
-          <div className="rings">
-            <Ring value={eaten.kcal} max={targets.kcal} label="קלוריות" unit='קק"ל' color="var(--accent)" />
-            <Ring value={eaten.protein} max={targets.protein} label="חלבון" unit="ג'" color="var(--protein)" />
-          </div>
           <Bar label="פחמימות" value={eaten.carbs} max={targets.carbs} unit="ג'" />
           <Bar label="שומן" value={eaten.fat} max={targets.fat} unit="ג'" />
           <Bar label="סיבים" value={eaten.fiber} max={targets.fiber} unit="ג'" partial={eaten.partial.fiber} />
@@ -123,55 +137,36 @@ export function Today() {
             {isFuture && <p className="muted small">• תצוגה מקדימה: היעד ייקבע סופית בבוקר של אותו יום.</p>}
           </details>
         </section>
-      ) : (
-        <section className="card"><p className="muted">כדי לחשב יעדים צריך להזין משקל (⚖ שקילה למעלה).</p></section>
       )}
 
-      {/* Recurring meals */}
-      {templates.length > 0 && (
-        <section className="quick">
-          {templates.map((t) => <button key={t.id} className="quick-btn" onClick={() => setQuick(t)}>{t.name}</button>)}
-        </section>
-      )}
+      {/* Food: one list for the day */}
+      <section className="card">
+        <div className="row between">
+          <h3>מה אכלתי{entries.length > 0 && <span className="muted small"> · {fmt(eaten.kcal)} קק"ל · {fmt(eaten.protein)} ג' חלבון</span>}</h3>
+          <button className="btn primary sm" onClick={() => setAdding(true)}>+ הוספה</button>
+        </div>
+        {templates.length > 0 && (
+          <div className="quick" aria-label="ארוחות קבועות">
+            {templates.map((t) => <button key={t.id} className="quick-btn" onClick={() => setQuick(t)}>{t.name}</button>)}
+          </div>
+        )}
+        {entries.length > 0 ? (
+          <ul className="list">
+            {entries.map((e) => (
+              <li key={e.id}>
+                <button className="list-item" onClick={() => setEditing(e)}>
+                  <span>{e.name} <span className="muted small">· {e.qty} {e.unitLabel}</span></span>
+                  <span className="muted small">{fmt(scale(e.per100, e.grams).kcal)} קק"ל</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="muted small">עוד לא נרשם אוכל{date === today() ? ' היום' : ''}.</p>}
+      </section>
 
-      {/* Meals */}
-      {SLOTS.map((slot) => {
-        const items = entries.filter((e) => e.slot === slot)
-        const t = sum(items)
-        return (
-          <section key={slot} className="card meal">
-            <div className="row between">
-              <h3>{SLOT_LABEL[slot]}{items.length > 0 && <span className="muted small"> · {fmt(t.kcal)} קק"ל · {fmt(t.protein)} ג' חלבון</span>}</h3>
-              <button className="btn sm" onClick={() => setAdding(slot)}>+ הוספה</button>
-            </div>
-            {items.length > 0 && (
-              <ul className="list">
-                {items.map((e) => (
-                  <li key={e.id}>
-                    <button className="list-item" onClick={() => setEditing(e)}>
-                      <span>{e.name} <span className="muted small">· {e.qty} {e.unitLabel}</span></span>
-                      <span className="muted small">{fmt(scale(e.per100, e.grams).kcal)} קק"ל</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {items.length > 0 && (
-              <div className="row meal-actions">
-                <button className="link" onClick={() => setNewTemplate({
-                  name: '', slot, items: items.filter((e) => e.productId != null).map((e) => ({ productId: e.productId!, qty: e.qty, unitLabel: e.unitLabel, grams: e.grams })),
-                })}>שמירה כארוחה קבועה</button>
-              </div>
-            )}
-          </section>
-        )
-      })}
-      {entries.length === 0 && date === today() && <p className="muted center small">טיפ: לחצי על "+ הוספה" ליד הארוחה, או על ארוחה קבועה למעלה. ({SLOT_LABEL[slotByTime()]} עכשיו)</p>}
-
-      {adding && <AddFood date={date} slot={adding} onClose={() => setAdding(null)} />}
+      {adding && <AddFood date={date} onClose={() => setAdding(false)} />}
       {editing && <EditEntry entry={editing} onClose={() => setEditing(null)} />}
       {quick && <TemplateQuickEdit template={quick} date={date} onClose={() => setQuick(null)} />}
-      {newTemplate && <TemplateEditor initial={newTemplate} onClose={() => setNewTemplate(null)} />}
       {sheet === 'settings' && <SettingsSheet onClose={() => setSheet(null)} />}
       {sheet === 'weight' && <WeightSheet onClose={() => setSheet(null)} />}
       {editWorkout && <WorkoutEditor workout={editWorkout} onClose={() => setEditWorkout(null)} />}
@@ -179,32 +174,87 @@ export function Today() {
   )
 }
 
-function WatchCard({ date }: { date: string }) {
-  const d = useLiveQuery(async () => (await db.garminDaily.get(date)) ?? null, [date])
+/** One-line recommendation; the rest opens on tap. */
+function Rec({ r }: { r: Recommendation }) {
+  const cut = r.text.search(/\. /)
+  const first = cut > 0 ? r.text.slice(0, cut + 1) : r.text
+  const rest = cut > 0 ? r.text.slice(cut + 1).trim() : ''
+  return (
+    <li className={`rec ${r.when} ${r.title === 'אנרגיה זמינה נמוכה' ? 'alert' : ''}`}>
+      <span className="rec-when">{WHEN_LABEL[r.when]}</span>
+      <details>
+        <summary><strong>{r.title}</strong> {first}</summary>
+        {rest && <p>{rest}</p>}
+        <span className="source">מקור: {r.source}</span>
+      </details>
+    </li>
+  )
+}
+
+/** Weekly balance so far: logged intake vs the daily targets of the past days of this week. */
+function WeekLine({ date }: { date: string }) {
+  const data = useLiveQuery(async () => {
+    const start = weekStart(date)
+    if (start === date) return { first: true as const }
+    const past = await db.targets.where('date').between(start, date, true, false).toArray()
+    const food = await db.food.where('date').between(start, date, true, false).toArray()
+    let gap = 0, logged = 0
+    for (const t of past) {
+      const es = food.filter((f) => f.date === t.date)
+      if (!es.length) continue
+      logged++
+      gap += sum(es).kcal - t.kcal
+    }
+    return { first: false as const, gap: Math.round(gap), logged, days: past.length }
+  }, [date])
+  if (!data) return null
+  if (data.first) return <p className="week-line">יום ראשון – שבוע חדש מתחיל</p>
+  if (!data.logged) return <p className="week-line">השבוע: אין עדיין ימים עם רישום</p>
+  const g = data.gap
+  return (
+    <p className="week-line">
+      השבוע עד אתמול: <b dir="ltr">{g > 0 ? '+' : g < 0 ? '−' : ''}{Math.abs(g).toLocaleString('he-IL')}</b> קק"ל {g > 0 ? 'מעל היעד' : g < 0 ? 'מתחת ליעד' : '– בדיוק ביעד'}
+      {data.logged < data.days && <span className="muted"> · {data.days - data.logged} ימים בלי רישום</span>}
+    </p>
+  )
+}
+
+/** Collapsed watch data: steps + recovery; everything else on tap. */
+function WatchRow({ date }: { date: string }) {
+  const days = useLiveQuery(() => db.garminDaily.where('date').between(addDays(date, -8), date, true, true).toArray(), [date])
+  const d = days?.find((x) => x.date === date)
   if (!d) return null
+  const rec = recovery(d, days!)
   const n = (v: number | null) => (v == null ? null : Math.round(v).toLocaleString('he-IL'))
   const burn = d.totalKcal ?? (d.bmrKcal != null && d.activeKcal != null ? d.bmrKcal + d.activeKcal : null)
   const sleep = d.sleepMin != null ? `${Math.floor(d.sleepMin / 60)}:${String(Math.round(d.sleepMin % 60)).padStart(2, '0')}` : null
   const items: [string, string | null][] = [
-    ['צעדים', n(d.steps)],
-    ['קלוריות פעילות', n(d.activeKcal)],
-    ['שריפה כוללת', n(burn)],
-    ['דופק מנוחה', n(d.restingHr)],
-    ['שינה', sleep],
-    ['Body Battery', n(d.bodyBattery)],
-    ['HRV', n(d.hrv)],
+    ['צעדים', n(d.steps)], ['קלוריות פעילות', n(d.activeKcal)], ['שריפה כוללת', n(burn)],
+    ['דופק מנוחה', n(d.restingHr)], ['שינה', sleep], ['Body Battery', n(d.bodyBattery)], ['HRV', n(d.hrv)],
   ]
-  const shown = items.filter(([, v]) => v != null)
-  if (shown.length === 0) return null
+  const recText = rec.status === 'learning' ? 'התאוששות: לומדת (צריך כשבוע נתונים)'
+    : rec.status === 'low' ? 'התאוששות: ירודה' : 'התאוששות: תקינה'
   return (
-    <section className="card watch-card">
-      <div className="watch-title muted">מהשעון ⌚</div>
+    <details className="card watch-row">
+      <summary>
+        <span>⌚ {n(d.steps) ?? '–'} צעדים</span>
+        <span className={`rec-status ${rec.status}`}>{recText}</span>
+      </summary>
       <div className="watch-grid">
-        {shown.map(([k, v]) => (
+        {items.filter(([, v]) => v != null).map(([k, v]) => (
           <div key={k} className="watch-item"><strong>{v}</strong><span className="muted">{k}</span></div>
         ))}
       </div>
-    </section>
+      {rec.status !== 'learning' && (
+        <p className="muted small">
+          לעומת ממוצע 7 הימים הקודמים:
+          {rec.hrvPct != null && <> HRV {rec.hrvPct === 0 ? 'זהה' : `${rec.hrvPct > 0 ? 'גבוה' : 'נמוך'} ב-${Math.abs(rec.hrvPct)}%`}</>}
+          {rec.rhrDiff != null && <> · דופק מנוחה {rec.rhrDiff === 0 ? 'זהה' : `${rec.rhrDiff > 0 ? 'גבוה' : 'נמוך'} ב-${Math.abs(rec.rhrDiff)}`}</>}.
+          {rec.status === 'low' && ' כדאי להקפיד על שינה, פחמימות וחלבון, ולשקול עם המאמנת להקל באימון.'}
+          <span className="source"> מקור: Plews et al. 2013</span>
+        </p>
+      )}
+    </details>
   )
 }
 

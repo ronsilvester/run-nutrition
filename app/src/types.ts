@@ -30,6 +30,8 @@ export interface Product {
   per100: Nutrients
   units: Unit[]
   lastUsed?: number
+  /** Times logged – most used first. */
+  uses?: number
 }
 
 export type MealSlot = 'breakfast' | 'snack' | 'lunch' | 'preWorkout' | 'postWorkout' | 'dinner'
@@ -37,7 +39,8 @@ export type MealSlot = 'breakfast' | 'snack' | 'lunch' | 'preWorkout' | 'postWor
 export interface FoodEntry {
   id?: number
   date: string
-  slot: MealSlot
+  /** Legacy: meals are no longer split by slot. */
+  slot?: MealSlot
   productId?: number
   name: string
   grams: number
@@ -58,8 +61,13 @@ export interface TemplateItem {
 export interface MealTemplate {
   id?: number
   name: string
-  slot: MealSlot
+  /** Free-text category for organising recurring meals (בוקר, ערב, אחרי אימון…). */
+  category: string
+  /** Legacy, replaced by category. */
+  slot?: MealSlot
   items: TemplateItem[]
+  /** Times logged – sorts the list. */
+  uses?: number
 }
 
 export interface WaterEntry {
