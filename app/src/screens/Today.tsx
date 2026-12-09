@@ -16,6 +16,7 @@ import { Bar, Ring } from '../components/ui'
 import { WorkoutEditor } from './Workouts'
 import { intervalShort } from '../lib/intervals'
 import { SettingsSheet, WeightSheet } from './Profile'
+import { WeekSheet } from '../components/WeekSheet'
 
 const WHEN_LABEL = { before: 'לפני', during: 'במהלך', after: 'אחרי', tomorrow: 'מחר', day: 'היום' } as const
 
@@ -25,7 +26,7 @@ export function Today() {
   const [editing, setEditing] = useState<FoodEntry | null>(null)
   const [quick, setQuick] = useState<MealTemplate | null>(null)
   const [editWorkout, setEditWorkout] = useState<Workout | null>(null)
-  const [sheet, setSheet] = useState<'settings' | 'weight' | null>(null)
+  const [sheet, setSheet] = useState<'settings' | 'weight' | 'week' | null>(null)
   const [preview, setPreview] = useState<DailyTargets | null>(null)
 
   const stored = useLiveQuery(async () => (await db.targets.get(date)) ?? null, [date])
@@ -84,7 +85,7 @@ export function Today() {
             <Ring value={eaten.kcal} max={targets.kcal} label="קלוריות" unit='קק"ל' color="var(--accent)" />
             <Ring value={eaten.protein} max={targets.protein} label="חלבון" unit="ג'" color="var(--protein)" />
           </div>
-          <WeekLine date={date} />
+          <WeekLine date={date} onOpen={() => setSheet('week')} />
         </section>
       ) : (
         <section className="card"><p className="muted">כדי לחשב יעדים צריך להזין משקל (⚖ שקילה למעלה).</p></section>
@@ -169,6 +170,7 @@ export function Today() {
       {quick && <TemplateQuickEdit template={quick} date={date} onClose={() => setQuick(null)} />}
       {sheet === 'settings' && <SettingsSheet onClose={() => setSheet(null)} />}
       {sheet === 'weight' && <WeightSheet onClose={() => setSheet(null)} />}
+      {sheet === 'week' && <WeekSheet date={date} onClose={() => setSheet(null)} />}
       {editWorkout && <WorkoutEditor workout={editWorkout} onClose={() => setEditWorkout(null)} />}
     </div>
   )
@@ -192,7 +194,7 @@ function Rec({ r }: { r: Recommendation }) {
 }
 
 /** Weekly balance so far: logged intake vs the daily targets of the past days of this week. */
-function WeekLine({ date }: { date: string }) {
+function WeekLine({ date, onOpen }: { date: string; onOpen: () => void }) {
   const data = useLiveQuery(async () => {
     const start = weekStart(date)
     if (start === date) return { first: true as const }
@@ -208,14 +210,15 @@ function WeekLine({ date }: { date: string }) {
     return { first: false as const, gap: Math.round(gap), logged, days: past.length }
   }, [date])
   if (!data) return null
-  if (data.first) return <p className="week-line">יום ראשון – שבוע חדש מתחיל</p>
-  if (!data.logged) return <p className="week-line">השבוע: אין עדיין ימים עם רישום</p>
-  const g = data.gap
+  const g = data.first ? 0 : data.gap
   return (
-    <p className="week-line">
-      השבוע עד אתמול: <b dir="ltr">{g > 0 ? '+' : g < 0 ? '−' : ''}{Math.abs(g).toLocaleString('he-IL')}</b> קק"ל {g > 0 ? 'מעל היעד' : g < 0 ? 'מתחת ליעד' : '– בדיוק ביעד'}
-      {data.logged < data.days && <span className="muted"> · {data.days - data.logged} ימים בלי רישום</span>}
-    </p>
+    <button className="week-line" onClick={onOpen}>
+      {data.first ? 'יום ראשון – שבוע חדש מתחיל'
+        : !data.logged ? 'השבוע: אין עדיין ימים עם רישום'
+        : <>השבוע עד אתמול: <b dir="ltr">{g > 0 ? '+' : g < 0 ? '−' : ''}{Math.abs(g).toLocaleString('he-IL')}</b> קק"ל {g > 0 ? 'מעל היעד' : g < 0 ? 'מתחת ליעד' : '– בדיוק ביעד'}
+          {data.logged < data.days && <span className="muted"> · {data.days - data.logged} ימים בלי רישום</span>}</>}
+      <span className="week-open"> · למאזן השבועי ›</span>
+    </button>
   )
 }
 
