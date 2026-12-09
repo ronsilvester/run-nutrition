@@ -60,6 +60,7 @@ export function Today() {
       </header>
 
       <SyncLine />
+      <WatchCard date={date} />
 
       {/* Workout + guidance */}
       <section className="card workout-card">
@@ -166,6 +167,35 @@ export function Today() {
       {newTemplate && <TemplateEditor initial={newTemplate} onClose={() => setNewTemplate(null)} />}
       {editWorkout && <WorkoutEditor workout={editWorkout} onClose={() => setEditWorkout(null)} />}
     </div>
+  )
+}
+
+function WatchCard({ date }: { date: string }) {
+  const d = useLiveQuery(async () => (await db.garminDaily.get(date)) ?? null, [date])
+  if (!d) return null
+  const n = (v: number | null) => (v == null ? null : Math.round(v).toLocaleString('he-IL'))
+  const burn = d.totalKcal ?? (d.bmrKcal != null && d.activeKcal != null ? d.bmrKcal + d.activeKcal : null)
+  const sleep = d.sleepMin != null ? `${Math.floor(d.sleepMin / 60)}:${String(Math.round(d.sleepMin % 60)).padStart(2, '0')}` : null
+  const items: [string, string | null][] = [
+    ['צעדים', n(d.steps)],
+    ['קלוריות פעילות', n(d.activeKcal)],
+    ['שריפה כוללת', n(burn)],
+    ['דופק מנוחה', n(d.restingHr)],
+    ['שינה', sleep],
+    ['Body Battery', n(d.bodyBattery)],
+    ['HRV', n(d.hrv)],
+  ]
+  const shown = items.filter(([, v]) => v != null)
+  if (shown.length === 0) return null
+  return (
+    <section className="card watch-card">
+      <div className="watch-title muted">מהשעון ⌚</div>
+      <div className="watch-grid">
+        {shown.map(([k, v]) => (
+          <div key={k} className="watch-item"><strong>{v}</strong><span className="muted">{k}</span></div>
+        ))}
+      </div>
+    </section>
   )
 }
 

@@ -162,3 +162,10 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .sync-line { display: flex; justify-content: center; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--muted); margin-top: -6px; }
 .sync-line.err { color: var(--warn); }
 textarea.token { font-family: ui-monospace, monospace; font-size: 0.75rem; }
+
+.watch-card { padding: 10px 14px; }
+.watch-title { font-size: 0.8rem; margin-bottom: 6px; }
+.watch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+.watch-item { display: flex; flex-direction: column; align-items: flex-start; }
+.watch-item strong { font-size: 1.05rem; }
+.watch-item span { font-size: 0.72rem; }
