@@ -5,14 +5,13 @@ import { firstSync, syncGarmin } from './lib/garmin'
 import { Today } from './screens/Today'
 import { Workouts } from './screens/Workouts'
 import { Products } from './screens/Products'
-import { Onboarding, Profile } from './screens/Profile'
+import { Onboarding } from './screens/Profile'
 
-type Tab = 'today' | 'workouts' | 'products' | 'profile'
+type Tab = 'today' | 'workouts' | 'products'
 const TABS: [Tab, string, string][] = [
   ['today', 'היום', '◉'],
   ['workouts', 'אימונים', '⚡'],
   ['products', 'מוצרים', '☰'],
-  ['profile', 'פרופיל', '●'],
 ]
 
 export function App() {
@@ -32,7 +31,6 @@ export function App() {
         {tab === 'today' && <Today />}
         {tab === 'workouts' && <Workouts />}
         {tab === 'products' && <Products />}
-        {tab === 'profile' && <Profile />}
       </main>
       <nav className="tabbar">
         {TABS.map(([t, label, icon]) => (

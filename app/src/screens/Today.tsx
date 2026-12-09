@@ -13,6 +13,7 @@ import { AddFood, EditEntry, TemplateEditor, TemplateQuickEdit } from '../compon
 import { Bar, Ring } from '../components/ui'
 import { WorkoutEditor } from './Workouts'
 import { intervalShort } from '../lib/intervals'
+import { SettingsSheet, WeightSheet } from './Profile'
 
 const WHEN_LABEL = { before: 'לפני', during: 'במהלך', after: 'אחרי', tomorrow: 'מחר', day: 'היום' } as const
 
@@ -23,6 +24,7 @@ export function Today() {
   const [quick, setQuick] = useState<MealTemplate | null>(null)
   const [newTemplate, setNewTemplate] = useState<MealTemplate | null>(null)
   const [editWorkout, setEditWorkout] = useState<Workout | null>(null)
+  const [sheet, setSheet] = useState<'settings' | 'weight' | null>(null)
   const [preview, setPreview] = useState<DailyTargets | null>(null)
 
   const stored = useLiveQuery(async () => (await db.targets.get(date)) ?? null, [date])
@@ -60,7 +62,11 @@ export function Today() {
         <button className="icon-btn" onClick={() => setDate(addDays(date, 1))} aria-label="יום הבא">‹</button>
       </header>
 
-      <SyncLine />
+      <div className="top-actions">
+        <button className="icon-btn nav-round" onClick={() => setSheet('settings')} aria-label="הגדרות">⚙</button>
+        <SyncLine onError={() => setSheet('settings')} />
+        <button className="btn sm" onClick={() => setSheet('weight')}>⚖ שקילה</button>
+      </div>
       <WatchCard date={date} />
 
       {/* Workout + guidance */}
@@ -118,7 +124,7 @@ export function Today() {
           </details>
         </section>
       ) : (
-        <section className="card"><p className="muted">כדי לחשב יעדים צריך להזין משקל בפרופיל.</p></section>
+        <section className="card"><p className="muted">כדי לחשב יעדים צריך להזין משקל (⚖ שקילה למעלה).</p></section>
       )}
 
       {/* Recurring meals */}
@@ -166,6 +172,8 @@ export function Today() {
       {editing && <EditEntry entry={editing} onClose={() => setEditing(null)} />}
       {quick && <TemplateQuickEdit template={quick} date={date} onClose={() => setQuick(null)} />}
       {newTemplate && <TemplateEditor initial={newTemplate} onClose={() => setNewTemplate(null)} />}
+      {sheet === 'settings' && <SettingsSheet onClose={() => setSheet(null)} />}
+      {sheet === 'weight' && <WeightSheet onClose={() => setSheet(null)} />}
       {editWorkout && <WorkoutEditor workout={editWorkout} onClose={() => setEditWorkout(null)} />}
     </div>
   )
@@ -200,18 +208,18 @@ function WatchCard({ date }: { date: string }) {
   )
 }
 
-function SyncLine() {
+function SyncLine({ onError }: { onError: () => void }) {
   const settings = useLiveQuery(async () => (await getSettings()) ?? null, [])
   const sync = useSyncState()
-  if (!settings || !isConfigured(settings)) return null
+  if (!settings || !isConfigured(settings)) return <div className="sync-line" />
   const ago = settings.lastSyncAt ? Math.round((Date.now() - settings.lastSyncAt) / 60000) : null
   const text = sync.running ? 'מסנכרנת עם גרמין…'
-    : sync.authError ? 'צריך להתחבר מחדש לגרמין (פרופיל ← חיבור לגרמין)'
+    : sync.authError ? 'צריך להתחבר מחדש לגרמין – לחצי כאן'
     : sync.error ? `הסנכרון נכשל: ${sync.error}`
     : ago == null ? 'עוד לא סונכרן' : ago < 1 ? 'סונכרן עכשיו' : ago < 60 ? `סונכרן לפני ${ago} דק'` : `סונכרן לפני ${Math.round(ago / 60)} שע'`
   return (
     <div className={`sync-line ${sync.error ? 'err' : ''}`}>
-      <span>{text}</span>
+      {sync.error ? <button className="link" onClick={onError}>{text}</button> : <span>{text}</span>}
       {!sync.running && <button className="icon-btn" onClick={() => syncGarmin()} aria-label="סנכרון">↻</button>}
     </div>
   )

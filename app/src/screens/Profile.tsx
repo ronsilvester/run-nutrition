@@ -8,7 +8,7 @@ import { clean, getSettings, isConfigured, queueWeight, saveSettings, syncGarmin
 import { parse, today } from '../lib/dates'
 import { ACTIVITY_LABELS } from '../lib/labels'
 import type { Profile as P } from '../types'
-import { NumField, Segmented } from '../components/ui'
+import { NumField, Segmented, Sheet } from '../components/ui'
 
 const DEFAULT: P = { id: 'me', sex: 'female', birthDate: '', heightCm: 165, activityLevel: 1, goalRatePct: 0.5 }
 
@@ -54,7 +54,7 @@ export function Onboarding() {
   return (
     <div className="screen onboarding">
       <h1>ברוכה הבאה 👋</h1>
-      <p className="muted">כמה פרטים כדי לחשב יעדים. אפשר לשנות הכול אחר כך בפרופיל.</p>
+      <p className="muted">כמה פרטים כדי לחשב יעדים. אפשר לשנות הכול אחר כך בהגדרות (⚙).</p>
       <ProfileForm initial={DEFAULT} withWeight saveLabel="התחלה" onSave={async (p, kg) => {
         await db.profile.put(p)
         await saveWeight(kg!)
@@ -63,55 +63,23 @@ export function Onboarding() {
   )
 }
 
-export function Profile() {
+/** One-time settings: personal details, Garmin connection, backup. */
+export function SettingsSheet({ onClose }: { onClose: () => void }) {
   const profile = useLiveQuery(() => db.profile.get('me'), [])
-  const weights = useLiveQuery(() => db.weights.orderBy('date').toArray(), []) ?? []
-  const [kg, setKg] = useState<number | undefined>()
-  const [date, setDate] = useState(today())
   const [saved, setSaved] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   if (!profile) return null
-  const series = trendSeries(weights)
-  const last = series[series.length - 1]
-
   return (
-    <div className="screen">
-      <header className="screen-head"><h1>פרופיל</h1></header>
-
-      <section className="card">
-        <h3>משקל</h3>
-        {last && <p className="big-stat">{last.trend} <span className="muted small">ק"ג במגמה · שקילה אחרונה {last.kg} ({parse(last.date).getDate()}/{parse(last.date).getMonth() + 1})</span></p>}
-        <WeightChart series={series} />
-        <div className="row">
-          <input type="number" inputMode="decimal" placeholder='ק"ג' className="narrow" value={kg ?? ''} onChange={(e) => setKg(e.target.value ? Number(e.target.value) : undefined)} />
-          <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} />
-          <button className="btn primary" disabled={!kg} onClick={async () => { await saveWeight(kg!, date); setKg(undefined) }}>עדכון</button>
-        </div>
-        <p className="muted small">היעדים משתמשים במגמה המוחלקת, לא בשקילה בודדת. שינוי ייכנס לתוקף מהיעד של מחר. כשגרמין מחובר, המשקל נשלח גם לגרמין.</p>
-        {weights.length > 0 && (
-          <details>
-            <summary>כל השקילות</summary>
-            <ul className="list">
-              {[...weights].reverse().map((w) => (
-                <li key={w.id} className="list-item static">
-                  <span>{w.date} · {w.kg} ק"ג</span>
-                  <button className="icon-btn" onClick={() => db.weights.delete(w.id!)} aria-label="מחיקה">✕</button>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </section>
-
-      <section className="card">
-        <h3>פרטים</h3>
-        <ProfileForm key={profile.birthDate + profile.heightCm} initial={profile} saveLabel={saved ? 'נשמר ✓' : 'שמירה'}
+    <Sheet title="הגדרות" onClose={onClose}>
+      <section>
+        <h3>פרטים אישיים</h3>
+        <ProfileForm key={profile.birthDate + profile.heightCm} initial={profile} saveLabel={saved ? 'נשמר ✓' : 'שמירת פרטים'}
           onSave={async (p) => { await db.profile.put(p); setSaved(true); setTimeout(() => setSaved(false), 1500) }} />
       </section>
 
       <GarminCard />
 
-      <section className="card">
+      <section>
         <h3>גיבוי</h3>
         <p className="muted small">כל הנתונים נשמרים רק בטלפון. מחיקת האפליקציה ממסך הבית מוחקת אותם – כדאי לגבות פעם בשבוע ל-iCloud Drive. הגיבוי לא כולל את טוקן גרמין ואת הקוד הסודי.</p>
         <div className="row">
@@ -125,7 +93,47 @@ export function Profile() {
           }} />
         </div>
       </section>
-    </div>
+    </Sheet>
+  )
+}
+
+/** Quick weigh-in from the main screen. */
+export function WeightSheet({ onClose }: { onClose: () => void }) {
+  const weights = useLiveQuery(() => db.weights.orderBy('date').toArray(), [])
+  const [kg, setKg] = useState<number | undefined>()
+  const [date, setDate] = useState(today())
+  if (!weights) return null
+  const series = trendSeries(weights)
+  const last = series[series.length - 1]
+  const value = kg ?? last?.kg
+  return (
+    <Sheet title="שקילה" onClose={onClose}
+      footer={<button className="btn primary grow" disabled={!value || value < 30} onClick={async () => { await saveWeight(value!, date); onClose() }}>שמירה</button>}>
+      <div className="stepper">
+        <button type="button" className="add-btn" onClick={() => setKg(Math.round(((value ?? 60) + 0.1) * 10) / 10)} aria-label="הוספת 0.1 ק&quot;ג">+</button>
+        <input type="number" inputMode="decimal" aria-label='משקל בק"ג' value={value ?? ''} onChange={(e) => setKg(e.target.value ? Number(e.target.value) : undefined)} />
+        <button type="button" className="add-btn" onClick={() => setKg(Math.round(((value ?? 60) - 0.1) * 10) / 10)} aria-label="הורדת 0.1 ק&quot;ג">−</button>
+      </div>
+      <p className="center muted">ק"ג</p>
+      <label className="field"><span>תאריך</span>
+        <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
+      {last && <p className="note">מגמה: <b>{last.trend} ק"ג</b> · שקילה אחרונה {last.kg} ({parse(last.date).getDate()}/{parse(last.date).getMonth() + 1})</p>}
+      <WeightChart series={series} />
+      <p className="muted small">כדאי להישקל בבוקר, אחרי שירותים ולפני אוכל. היעדים משתמשים במגמה המוחלקת ולא בשקילה בודדת, ושינוי נכנס לתוקף מהיעד של מחר. המשקל נשלח גם לגרמין.</p>
+      {weights.length > 0 && (
+        <details>
+          <summary>כל השקילות</summary>
+          <ul className="list">
+            {[...weights].reverse().map((w) => (
+              <li key={w.id} className="list-item static">
+                <span>{w.date} · {w.kg} ק"ג</span>
+                <button className="icon-btn" onClick={() => db.weights.delete(w.id!)} aria-label={`מחיקת השקילה מ-${w.date}`}>✕</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </Sheet>
   )
 }
 
@@ -168,7 +176,7 @@ function GarminCard() {
   }
 
   return (
-    <section className="card">
+    <section>
       <h3>חיבור לגרמין</h3>
       {connected && !form ? (
         <>

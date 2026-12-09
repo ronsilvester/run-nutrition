@@ -175,7 +175,9 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .tabbar button.on { color: var(--accent); font-weight: 700; }
 .tab-icon { font-size: 1.15rem; }
 
-.sync-line { display: flex; justify-content: center; align-items: center; gap: 4px; font-size: 0.8rem; color: var(--muted); margin-top: -6px; }
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.sync-line { flex: 1; min-width: 0; display: flex; justify-content: center; align-items: center; gap: 2px; font-size: 0.8rem; color: var(--muted); text-align: center; }
+.sync-line .link { font-size: 0.8rem; color: var(--warn); }
 .sync-line.err { color: var(--warn); }
 textarea.token { font-family: ui-monospace, monospace; font-size: 0.75rem; }
 
@@ -219,3 +221,6 @@ textarea.token { font-family: ui-monospace, monospace; font-size: 0.75rem; }
 .step-ctl { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--card); border-radius: 14px; padding: 4px; }
 .step-ctl output { flex: 1; text-align: center; font-size: 1.15rem; }
 .interval-total { font-weight: 700; color: var(--hard); }
+
+.sheet-body > section { display: flex; flex-direction: column; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.sheet-body > section:last-child { border-bottom: 0; }
