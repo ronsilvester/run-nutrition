@@ -5,6 +5,7 @@ import { addDays, dayName, parse, today, weekDays, weekStart } from '../lib/date
 import { WORKOUT_LABEL, WORKOUT_TYPES } from '../lib/labels'
 import { ensureTargets } from '../lib/targets'
 import type { Workout } from '../types'
+import { fmt } from '../lib/nutrition'
 import { NumField, Segmented, Sheet } from '../components/ui'
 import { statusLabel, summary } from './Today'
 
@@ -18,35 +19,49 @@ export function Workouts() {
   const isThis = start === weekStart(t)
   const isNext = start === addDays(weekStart(t), 7)
 
+  const active = workouts.filter((w) => w.type !== 'rest')
+  const done = active.filter((w) => w.status === 'done')
+  const km = (w: Workout) => (w.status === 'done' ? w.actual?.distanceKm ?? w.distanceKm : w.distanceKm) ?? 0
+  const kmDone = done.reduce((s, w) => s + km(w), 0)
+  const kmAll = active.filter((w) => w.status !== 'skipped').reduce((s, w) => s + km(w), 0)
+  const minutes = done.reduce((s, w) => s + (w.actual?.durationMin ?? w.durationMin ?? 0), 0)
+  const dm = (d: string) => `${parse(d).getDate()}/${parse(d).getMonth() + 1}`
+
   return (
     <div className="screen">
       <header className="date-nav">
-        <button className="icon-btn" onClick={() => setStart(addDays(start, -7))} aria-label="שבוע קודם">›</button>
-        <div className="date-title">
-          {isThis ? 'השבוע' : isNext ? 'השבוע הבא' : 'שבוע'} · {parse(days[0]).getDate()}/{parse(days[0]).getMonth() + 1}–{parse(days[6]).getDate()}/{parse(days[6]).getMonth() + 1}
-        </div>
-        <button className="icon-btn" onClick={() => setStart(addDays(start, 7))} aria-label="שבוע הבא">‹</button>
+        <button className="icon-btn nav-round" onClick={() => setStart(addDays(start, -7))} aria-label="שבוע קודם">›</button>
+        <div className="date-title">{isThis ? 'השבוע' : isNext ? 'השבוע הבא' : 'שבוע'} · <span dir="ltr">{dm(days[0])}–{dm(days[6])}</span></div>
+        <button className="icon-btn nav-round" onClick={() => setStart(addDays(start, 7))} aria-label="שבוע הבא">‹</button>
       </header>
-      <p className="muted small center">הזיני כאן את התוכנית מהמאמנת. אחרי סנכרון עם גרמין, אימונים מסומנים "בוצע" לבד (⌚).</p>
 
-      {days.map((d) => {
-        const ws = workouts.filter((w) => w.date === d)
-        return (
-          <section key={d} className={`card day ${d === t ? 'is-today' : ''}`}>
-            <div className="row between">
-              <h3>{dayName(d)} <span className="muted small">{parse(d).getDate()}/{parse(d).getMonth() + 1}</span></h3>
-              <button className="btn sm" onClick={() => setEdit({ date: d, type: 'easy', status: 'planned' })}>+</button>
+      <div className="week-sum">
+        <div><b>{done.length}/{active.length}</b><span>אימונים בוצעו</span></div>
+        <div><b>{fmt(kmDone, 1)}{kmAll > kmDone ? `/${fmt(kmAll, 1)}` : ''}</b><span>ק"מ</span></div>
+        <div><b>{fmt(minutes)}</b><span>דקות אימון</span></div>
+      </div>
+
+      <div className="week">
+        {days.map((d) => {
+          const ws = workouts.filter((w) => w.date === d)
+          return (
+            <div key={d} className={`day-row ${d === t ? 'is-today' : ''} ${d < t ? 'is-past' : ''} ${ws.length ? '' : 'empty'}`}>
+              <div className="day-name">{dayName(d)}<small>{d === t ? 'היום' : dm(d)}</small></div>
+              <div className="day-items">
+                {ws.length === 0 ? <span className="muted">מנוחה</span> : ws.map((w) => (
+                  <button key={w.id} className={`wchip t-${w.type} ${w.status}`} onClick={() => setEdit(w)}
+                    aria-label={`${WORKOUT_LABEL[w.type]} ${summary(w)}, ${statusLabel(w)}`}>
+                    <span><strong>{WORKOUT_LABEL[w.type]}</strong> <span className="sub">{summary(w)}{w.time && ` · ${w.time}`}</span></span>
+                    <span aria-hidden="true">{w.status === 'done' ? (w.garminActivityId != null ? '✓⌚' : '✓') : w.status === 'skipped' ? '✕' : ''}</span>
+                  </button>
+                ))}
+              </div>
+              <button className="add-btn" onClick={() => setEdit({ date: d, type: 'easy', status: 'planned' })} aria-label={`הוספת אימון ל${dayName(d)}`}>+</button>
             </div>
-            {ws.length === 0 ? <p className="muted small">מנוחה</p> : ws.map((w) => (
-              <button key={w.id} className="workout-line" onClick={() => setEdit(w)}>
-                <span><strong>{WORKOUT_LABEL[w.type]}</strong> {summary(w)} {w.time && <span className="muted">· {w.time}</span>}
-                  {w.notes && <span className="muted small block">{w.notes}</span>}</span>
-                <span className={`status ${w.status}`}>{statusLabel(w)}</span>
-              </button>
-            ))}
-          </section>
-        )
-      })}
+          )
+        })}
+      </div>
+      <p className="muted small center">אימונים מגרמין מסומנים ✓⌚ אוטומטית אחרי סנכרון.</p>
       {edit && <WorkoutEditor workout={edit} onClose={() => setEdit(null)} />}
     </div>
   )

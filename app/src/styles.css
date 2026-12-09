@@ -1,22 +1,38 @@
 :root {
-  --bg: #f4f5f7;
+  --bg: #fbf6ef;
   --card: #ffffff;
-  --text: #111827;
-  --muted: #6b7280;
-  --line: #e5e7eb;
-  --track: #e8ebef;
-  --accent: #10b981;
-  --protein: #6366f1;
-  --warn: #f59e0b;
-  --danger: #dc2626;
-  --chip: #eef0f3;
-  --radius: 16px;
+  --text: #2b2118;
+  --muted: #6b5644;
+  --line: #eadfce;
+  --track: #efe5d6;
+  --accent: #b5502c;
+  --on-accent: #ffffff;
+  --protein: #6b4e9b;
+  --warn: #9a5b06;
+  --danger: #b3261e;
+  --chip: #f4ebdf;
+  --radius: 18px;
+  --shadow: 0 1px 3px rgb(90 60 30 / 0.08);
+  /* One colour per workout type, used on every screen (bg / text) */
+  --easy-bg: #e3efe1; --easy: #2f5a2a;
+  --hard-bg: #f8ddd2; --hard: #7f2f14;
+  --str-bg: #ece3f3; --str: #4b2f66;
+  --tempo-bg: #f8e8c9; --tempo: #6a4508;
+  --long-bg: #dfeaf3; --long: #1f4867;
+  --race-bg: #f6e3d0; --race: #7a4a1c;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1720; --card: #17212b; --text: #e5e7eb; --muted: #94a3b8; --line: #243241;
-    --track: #243241; --chip: #213040; --accent: #34d399; --protein: #818cf8;
+    --bg: #1c1714; --card: #28211b; --text: #f3ebe1; --muted: #c4b29e; --line: #3d3229;
+    --track: #3d3229; --chip: #332a22; --accent: #ec8d66; --on-accent: #1c1714; --protein: #b9a2e8;
+    --warn: #e3a64a; --danger: #ff8a80; --shadow: none;
+    --easy-bg: #253a24; --easy: #b7dfae;
+    --hard-bg: #4a261a; --hard: #ffb79c;
+    --str-bg: #362a47; --str: #d9c2f0;
+    --tempo-bg: #45361a; --tempo: #f3d08a;
+    --long-bg: #1e3347; --long: #a9cdf0;
+    --race-bg: #43301f; --race: #f0c9a3;
   }
 }
 
@@ -38,7 +54,7 @@ main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 .screen-head { padding: 4px 2px; }
 .onboarding { padding-top: 32px; }
 
-.card { background: var(--card); border-radius: var(--radius); padding: 14px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.04); }
+.card { background: var(--card); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
 .center { text-align: center; }
@@ -52,9 +68,9 @@ main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 .empty { padding: 16px 0; text-align: center; }
 
 /* Buttons */
-.btn { border: 0; border-radius: 12px; padding: 10px 14px; background: var(--chip); font-weight: 600; cursor: pointer; }
-.btn.sm { padding: 6px 10px; font-size: 0.9rem; }
-.btn.primary { background: var(--accent); color: #fff; }
+.btn { border: 0; border-radius: 14px; padding: 10px 16px; min-height: 44px; background: var(--chip); font-weight: 600; cursor: pointer; }
+.btn.sm { padding: 6px 12px; font-size: 0.95rem; min-height: 40px; }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
 .btn.danger { background: transparent; color: var(--danger); }
 .btn.ghost { background: transparent; color: var(--muted); }
 .btn.wide { width: 100%; }
@@ -62,7 +78,7 @@ main { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 .btn:disabled { opacity: 0.45; }
 .btn.round { width: 44px; height: 44px; border-radius: 50%; padding: 0; font-size: 1.3rem; }
 .btn.round.sm { width: 32px; height: 32px; font-size: 1.1rem; }
-.icon-btn { border: 0; background: transparent; font-size: 1.1rem; padding: 6px 10px; cursor: pointer; color: var(--muted); }
+.icon-btn { border: 0; background: transparent; font-size: 1.2rem; min-width: 44px; min-height: 44px; padding: 6px 10px; cursor: pointer; color: var(--text); border-radius: 50%; }
 .link { border: 0; background: none; color: var(--accent); padding: 0; cursor: pointer; font-weight: 600; }
 
 /* Inputs */
@@ -81,8 +97,8 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .segmented button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
 
 .chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0; scrollbar-width: none; }
-.chip { flex: none; border: 0; background: var(--chip); padding: 7px 12px; border-radius: 999px; font-size: 0.9rem; }
-.chip.on { background: var(--accent); color: #fff; }
+.chip { flex: none; border: 0; background: var(--chip); padding: 9px 14px; min-height: 40px; border-radius: 999px; font-size: 0.9rem; }
+.chip.on { background: var(--accent); color: var(--on-accent); }
 
 /* Lists */
 .list { list-style: none; margin: 6px 0; padding: 0; }
@@ -121,12 +137,12 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .workout-card { display: flex; flex-direction: column; gap: 6px; }
 .workout-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 0; text-align: start; width: 100%; cursor: pointer; }
 .status { font-size: 0.78rem; padding: 3px 8px; border-radius: 99px; background: var(--chip); white-space: nowrap; }
-.status.done { background: var(--accent); color: #fff; }
-.status.skipped { background: var(--warn); color: #fff; }
+.status.done { background: var(--accent); color: var(--on-accent); }
+.status.skipped { background: var(--chip); color: var(--warn); }
 .recs { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 8px; }
 .rec { display: flex; gap: 10px; background: var(--chip); border-radius: 12px; padding: 10px; font-size: 0.9rem; }
 .rec p { margin: 2px 0; }
-.rec-when { flex: none; font-size: 0.75rem; font-weight: 700; color: #fff; background: var(--accent); border-radius: 8px; padding: 2px 7px; height: fit-content; }
+.rec-when { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--card); background: var(--accent); border-radius: 8px; padding: 2px 7px; height: fit-content; }
 .rec.during .rec-when { background: var(--warn); }
 .rec.after .rec-when { background: var(--protein); }
 .rec.tomorrow .rec-when { background: var(--muted); }
@@ -144,7 +160,7 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 .macro-line { text-align: center; font-size: 0.9rem; color: var(--muted); }
 .macro-line b { color: var(--text); }
 
-.day.is-today { outline: 2px solid var(--accent); }
+
 .big-stat { font-size: 1.6rem; font-weight: 800; }
 .chart { width: 100%; height: auto; margin: 6px 0; }
 
@@ -169,3 +185,29 @@ textarea.token { font-family: ui-monospace, monospace; font-size: 0.75rem; }
 .watch-item { display: flex; flex-direction: column; align-items: flex-start; }
 .watch-item strong { font-size: 1.05rem; }
 .watch-item span { font-size: 0.72rem; }
+
+/* Workouts week */
+.nav-round { background: var(--chip); }
+.week-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.week-sum > div { background: var(--card); box-shadow: var(--shadow); border-radius: 14px; padding: 8px 6px; text-align: center; }
+.week-sum b { display: block; font-size: 1.15rem; }
+.week-sum span { font-size: 0.8rem; color: var(--muted); }
+.week { display: flex; flex-direction: column; gap: 6px; }
+.day-row { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); }
+.day-row.is-today { outline: 2px solid var(--accent); }
+.day-row.is-past .day-name { color: var(--muted); }
+.day-name { width: 52px; flex: none; font-weight: 700; line-height: 1.2; }
+.day-name small { display: block; font-weight: 400; font-size: 0.8rem; color: var(--muted); }
+.day-items { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; text-align: start; }
+.wchip { border: 0; text-align: start; border-radius: 12px; padding: 8px 10px; min-height: 40px; font-size: 0.95rem; cursor: pointer;
+  display: flex; justify-content: space-between; gap: 6px; align-items: center; }
+.wchip .sub { font-size: 0.8rem; opacity: 1; }
+.wchip.skipped { text-decoration: line-through; }
+.add-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--chip); color: var(--text); font-size: 1.3rem; cursor: pointer; }
+.add-btn { color: var(--accent); font-weight: 700; }
+.t-easy, .t-rest { background: var(--easy-bg); color: var(--easy); }
+.t-intervals { background: var(--hard-bg); color: var(--hard); }
+.t-tempo { background: var(--tempo-bg); color: var(--tempo); }
+.t-long { background: var(--long-bg); color: var(--long); }
+.t-race { background: var(--race-bg); color: var(--race); }
+.t-strength, .t-cross { background: var(--str-bg); color: var(--str); }
