@@ -12,6 +12,7 @@ import type { DailyTargets, FoodEntry, MealSlot, MealTemplate, Workout } from '.
 import { AddFood, EditEntry, TemplateEditor, TemplateQuickEdit } from '../components/food'
 import { Bar, Ring } from '../components/ui'
 import { WorkoutEditor } from './Workouts'
+import { intervalShort } from '../lib/intervals'
 
 const WHEN_LABEL = { before: 'לפני', during: 'במהלך', after: 'אחרי', tomorrow: 'מחר', day: 'היום' } as const
 
@@ -223,10 +224,11 @@ export function statusLabel(w: Workout): string {
 
 export function summary(w: Workout): string {
   if (w.type === 'rest') return ''
+  const iv = w.type === 'intervals' && w.intervals ? `\u2066${intervalShort(w.intervals)}\u2069` : ''
   const { durationMin, distanceKm } = resolve(w)
   const a = w.status === 'done' ? w.actual ?? {} : {}
   const dist = a.distanceKm ?? w.distanceKm
   const dur = a.durationMin ?? w.durationMin
-  return [dist != null ? `${dist} ק"מ` : distanceKm ? `~${fmt(distanceKm, 1)} ק"מ` : '', dur != null ? `${dur} דק'` : durationMin ? `~${fmt(durationMin)} דק'` : '']
+  return [iv, dist != null ? `${fmt(dist, 2)} ק"מ` : distanceKm ? `~${fmt(distanceKm, 1)} ק"מ` : '', dur != null ? `${dur} דק'` : durationMin ? `~${fmt(durationMin)} דק'` : '']
     .filter(Boolean).join(' · ')
 }

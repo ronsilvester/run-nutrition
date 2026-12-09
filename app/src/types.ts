@@ -71,6 +71,16 @@ export interface WaterEntry {
 
 export type WorkoutType = 'easy' | 'tempo' | 'intervals' | 'long' | 'race' | 'strength' | 'cross' | 'rest'
 
+export interface IntervalPlan {
+  warmupKm?: number
+  reps?: number
+  /** Fast segment, metres (steps of 100). */
+  fastM?: number
+  /** Slow/recovery segment between reps, metres (steps of 100). */
+  easyM?: number
+  cooldownKm?: number
+}
+
 export interface Workout {
   id?: number
   date: string
@@ -79,6 +89,8 @@ export interface Workout {
   durationMin?: number
   distanceKm?: number
   notes?: string
+  /** Planned structure of an interval session. */
+  intervals?: IntervalPlan
   status: 'planned' | 'done' | 'skipped'
   actual?: {
     durationMin?: number

@@ -4,9 +4,10 @@ import { db } from '../db'
 import { addDays, dayName, parse, today, weekDays, weekStart } from '../lib/dates'
 import { WORKOUT_LABEL, WORKOUT_TYPES } from '../lib/labels'
 import { ensureTargets } from '../lib/targets'
-import type { Workout } from '../types'
+import type { IntervalPlan, Workout } from '../types'
+import { DEFAULT_INTERVALS, intervalKm, intervalShort } from '../lib/intervals'
 import { fmt } from '../lib/nutrition'
-import { NumField, Segmented, Sheet } from '../components/ui'
+import { NumField, Segmented, Sheet, Stepper } from '../components/ui'
 import { statusLabel, summary } from './Today'
 
 export function Workouts() {
@@ -86,6 +87,10 @@ export function WorkoutEditor({ workout, onClose }: { workout: Workout; onClose:
     await afterChange()
     onClose()
   }
+  const setIv = (p: Partial<IntervalPlan>) => {
+    const intervals = { ...w.intervals, ...p }
+    setW({ ...w, intervals, distanceKm: intervalKm(intervals) })
+  }
   const setA = (k: keyof NonNullable<Workout['actual']>, v: number | undefined) => setW({ ...w, actual: { ...w.actual, [k]: v } })
 
   return (
@@ -101,9 +106,28 @@ export function WorkoutEditor({ workout, onClose }: { workout: Workout; onClose:
       </div>
       {w.type !== 'rest' && (
         <>
+          {w.type === 'intervals' && (w.intervals ? (
+            <section className="interval-box" aria-label="מבנה האינטרוולים">
+              <div className="row between"><h3>מבנה האימון</h3>
+                <button type="button" className="btn ghost sm" onClick={() => setW({ ...w, intervals: undefined })}>הסרה</button></div>
+              <NumField label="חימום" suffix='ק"מ' value={w.intervals.warmupKm} onChange={(v) => setIv({ warmupKm: v })} />
+              <Stepper label="חזרות" value={w.intervals.reps} min={1} max={50} onChange={(v) => setIv({ reps: v })} />
+              <div className="grid2">
+                <Stepper label="ריצה מהירה" suffix="מ'" step={100} min={100} max={5000} value={w.intervals.fastM} onChange={(v) => setIv({ fastM: v })} />
+                <Stepper label="ריצה איטית" suffix="מ'" step={100} max={5000} value={w.intervals.easyM} onChange={(v) => setIv({ easyM: v })} />
+              </div>
+              <NumField label="שחרור" suffix='ק"מ' value={w.intervals.cooldownKm} onChange={(v) => setIv({ cooldownKm: v })} />
+              <p className="interval-total"><bdi dir="ltr">{intervalShort(w.intervals)}</bdi> · סה"כ {fmt(intervalKm(w.intervals), 2)} ק"מ</p>
+              <p className="small muted">הריצה האיטית נספרת בין החזרות (חזרות פחות אחת).</p>
+            </section>
+          ) : (
+            <button type="button" className="btn wide" onClick={() => setIv(DEFAULT_INTERVALS)}>+ הזנת מקטעים (חימום, חזרות, שחרור)</button>
+          ))}
           <div className="grid2">
             <NumField label="משך מתוכנן" suffix="דק'" value={w.durationMin} onChange={(v) => setW({ ...w, durationMin: v })} />
-            <NumField label="מרחק מתוכנן" suffix='ק"מ' value={w.distanceKm} onChange={(v) => setW({ ...w, distanceKm: v })} />
+            {w.type === 'intervals' && w.intervals
+              ? <div className="field"><span>מרחק מתוכנן</span><b>{fmt(intervalKm(w.intervals), 2)} ק"מ</b></div>
+              : <NumField label="מרחק מתוכנן" suffix='ק"מ' value={w.distanceKm} onChange={(v) => setW({ ...w, distanceKm: v })} />}
           </div>
           <label className="field"><span>שעה משוערת</span>
             <input type="time" value={w.time ?? ''} onChange={(e) => setW({ ...w, time: e.target.value || undefined })} /></label>

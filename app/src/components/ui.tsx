@@ -85,3 +85,21 @@ export function useAutoFocus<T extends HTMLElement>() {
   useEffect(() => { ref.current?.focus() }, [])
   return ref
 }
+
+/** − value + control with large tap targets. */
+export function Stepper({ label, value, onChange, step = 1, min = 0, max = 100000, suffix }: {
+  label: string; value: number | undefined; onChange: (v: number) => void; step?: number; min?: number; max?: number; suffix?: string
+}) {
+  const v = value ?? 0
+  const set = (n: number) => onChange(Math.min(max, Math.max(min, Math.round(n / step) * step)))
+  return (
+    <div className="field">
+      <span>{label}</span>
+      <div className="step-ctl">
+        <button type="button" className="add-btn" onClick={() => set(v + step)} aria-label={`הוספת ${step} ל${label}`}>+</button>
+        <output aria-live="polite"><b>{v}</b>{suffix && <span className="suffix"> {suffix}</span>}</output>
+        <button type="button" className="add-btn" onClick={() => set(v - step)} aria-label={`הורדת ${step} מ${label}`}>−</button>
+      </div>
+    </div>
+  )
+}

@@ -211,3 +211,11 @@ textarea.token { font-family: ui-monospace, monospace; font-size: 0.75rem; }
 .t-long { background: var(--long-bg); color: var(--long); }
 .t-race { background: var(--race-bg); color: var(--race); }
 .t-strength, .t-cross { background: var(--str-bg); color: var(--str); }
+
+/* Interval builder */
+.interval-box { background: var(--hard-bg); color: var(--text); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.interval-box h3 { color: var(--hard); }
+.interval-box .grid2 > * { min-width: 0; }
+.step-ctl { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: var(--card); border-radius: 14px; padding: 4px; }
+.step-ctl output { flex: 1; text-align: center; font-size: 1.15rem; }
+.interval-total { font-weight: 700; color: var(--hard); }
