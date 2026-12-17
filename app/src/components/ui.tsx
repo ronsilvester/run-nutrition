@@ -27,17 +27,36 @@ export function Ring({ value, max, label, unit, color }: { value: number; max: n
   const R = 52, C = 2 * Math.PI * R
   return (
     <div className="ring">
-      <svg viewBox="0 0 120 120" width="132" height="132" aria-hidden>
-        <circle cx="60" cy="60" r={R} fill="none" stroke="var(--track)" strokeWidth="11" />
-        <circle cx="60" cy="60" r={R} fill="none" stroke={over ? 'var(--warn)' : color} strokeWidth="11"
-          strokeDasharray={`${C * frac} ${C}`} strokeLinecap="round" transform="rotate(-90 60 60)" />
-      </svg>
-      <div className="ring-center">
-        <div className="ring-num">{Math.abs(remaining)}</div>
-        <div className="ring-sub">{over ? `${unit} מעל` : `${unit} נשארו`}</div>
+      <div className="ring-dial">
+        <svg viewBox="0 0 120 120" aria-hidden>
+          <circle cx="60" cy="60" r={R} fill="none" stroke="var(--track)" strokeWidth="10" />
+          <circle cx="60" cy="60" r={R} fill="none" stroke={over ? 'var(--warn)' : color} strokeWidth="10"
+            strokeDasharray={`${C * frac} ${C}`} strokeLinecap="round" transform="rotate(-90 60 60)" />
+        </svg>
+        <div className="ring-center">
+          <div className="ring-num">{Math.abs(remaining).toLocaleString('he-IL')}</div>
+          <div className="ring-sub">{over ? `${unit} מעל` : `${unit} נשארו`}</div>
+        </div>
       </div>
-      <div className="ring-label">{label} · {Math.round(value)}/{Math.round(max)}</div>
+      <div className="ring-label">{label}<br /><bdi dir="ltr">{Math.round(value).toLocaleString('he-IL')}/{Math.round(max).toLocaleString('he-IL')}</bdi></div>
     </div>
+  )
+}
+
+/** Line icons (Tabler, MIT) – drawn, so they look the same on every phone, unlike emoji. */
+const ICON_PATHS = {
+  today: ['M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z', 'M16 3v4', 'M8 3v4', 'M4 11h16', 'M8 15h2v2h-2z'],
+  run: ['M12 4a1 1 0 1 0 2 0a1 1 0 1 0 -2 0', 'M4 17l5 1l.75 -1.5', 'M15 21v-4l-4 -3l1 -6', 'M7 12v-3l5 -1l3 3l3 1'],
+  basket: ['M10 14a2 2 0 1 0 4 0a2 2 0 0 0 -4 0', 'M5 8h14a2 2 0 0 1 1.98 2.3l-1.26 7.16a3 3 0 0 1 -2.96 2.54h-9.52a3 3 0 0 1 -2.96 -2.54l-1.26 -7.16a2 2 0 0 1 1.98 -2.3z', 'M17 10l-2 -6', 'M7 10l2 -6'],
+} as const
+export type IconName = keyof typeof ICON_PATHS
+
+export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {ICON_PATHS[name].map((d) => <path key={d} d={d} />)}
+    </svg>
   )
 }
 

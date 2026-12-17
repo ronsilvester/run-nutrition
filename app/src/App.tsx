@@ -6,12 +6,13 @@ import { Today } from './screens/Today'
 import { Workouts } from './screens/Workouts'
 import { Products } from './screens/Products'
 import { Onboarding } from './screens/Profile'
+import { Icon, type IconName } from './components/ui'
 
 type Tab = 'today' | 'workouts' | 'products'
-const TABS: [Tab, string, string][] = [
-  ['today', 'היום', '◉'],
-  ['workouts', 'אימונים', '⚡'],
-  ['products', 'מוצרים', '☰'],
+const TABS: [Tab, string, IconName][] = [
+  ['today', 'היום', 'today'],
+  ['workouts', 'אימונים', 'run'],
+  ['products', 'מוצרים', 'basket'],
 ]
 
 export function App() {
@@ -34,8 +35,8 @@ export function App() {
       </main>
       <nav className="tabbar">
         {TABS.map(([t, label, icon]) => (
-          <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>
-            <span className="tab-icon" aria-hidden>{icon}</span>{label}
+          <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)} aria-current={t === tab ? 'page' : undefined}>
+            <span className="tab-icon"><Icon name={icon} /></span>{label}
           </button>
         ))}
       </nav>

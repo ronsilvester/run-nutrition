@@ -86,10 +86,17 @@ export function Today() {
 
       {/* What's left today + the week */}
       {targets ? (
-        <section className="card">
+        <section className="card hero">
           <div className="rings">
             <Ring value={eaten.kcal} max={targets.kcal} label="קלוריות" unit='קק"ל' color="var(--accent)" />
             <Ring value={eaten.protein} max={targets.protein} label="חלבון" unit="ג'" color="var(--protein)" />
+            <Ring value={waterMl} max={targets.waterMl} label="מים" unit='מ"ל' color="var(--water)" />
+          </div>
+          <div className="water-row" aria-label="הוספת מים">
+            {[250, 500].map((ml) => (
+              <button key={ml} className="btn sm water-btn" onClick={() => db.water.add({ date, ml, createdAt: Date.now() })}>+{ml} מ"ל מים</button>
+            ))}
+            {water.length > 0 && <button className="btn sm ghost" onClick={() => db.water.delete(water[water.length - 1].id!)} aria-label="ביטול המים האחרונים">ביטול</button>}
           </div>
           <WeekLine date={date} onOpen={() => setSheet('week')} />
         </section>
@@ -98,7 +105,7 @@ export function Today() {
       )}
 
       {/* Workout + guidance */}
-      <section className="card workout-card">
+      <section className="flat workout-card">
         {todayWs.length === 0 ? (
           <div className="row between"><strong>אין אימון מתוכנן</strong>
             <button className="btn sm" onClick={() => setEditWorkout({ date, type: 'easy', status: 'planned' })}>+ אימון</button></div>
@@ -119,19 +126,13 @@ export function Today() {
 
       {/* Nutrients */}
       {targets && (
-        <section className="card">
+        <section className="flat">
+          <h3 className="sec-title">רכיבים</h3>
           <Bar label="פחמימות" value={eaten.carbs} max={targets.carbs} unit="ג'" />
           <Bar label="שומן" value={eaten.fat} max={targets.fat} unit="ג'" />
           <Bar label="סיבים" value={eaten.fiber} max={targets.fiber} unit="ג'" partial={eaten.partial.fiber} />
           <Bar label="ברזל" value={eaten.iron} max={targets.iron} unit='מ"ג' partial={eaten.partial.iron} />
           <Bar label="סידן" value={eaten.calcium} max={targets.calcium} unit='מ"ג' partial={eaten.partial.calcium} />
-          <Bar label="מים" value={waterMl} max={targets.waterMl} unit='מ"ל' />
-          <div className="row water-row">
-            {[250, 500].map((ml) => (
-              <button key={ml} className="btn sm" onClick={() => db.water.add({ date, ml, createdAt: Date.now() })}>+{ml} מ"ל</button>
-            ))}
-            {water.length > 0 && <button className="btn sm ghost" onClick={() => db.water.delete(water[water.length - 1].id!)}>ביטול אחרון</button>}
-          </div>
           <details className="explain">
             <summary>איך חושב היעד?</summary>
             <p>
@@ -147,7 +148,7 @@ export function Today() {
       )}
 
       {/* Food: one list for the day */}
-      <section className="card">
+      <section className="flat">
         <div className="row between">
           <h3>מה אכלתי{entries.length > 0 && <span className="muted small"> · {fmt(eaten.kcal)} קק"ל · {fmt(eaten.protein)} ג' חלבון</span>}</h3>
           <button className="btn primary sm" onClick={() => setAdding(true)}>+ הוספה</button>
@@ -256,7 +257,7 @@ function WatchRow({ date }: { date: string }) {
   const recText = rec.status === 'learning' ? 'התאוששות: לומדת (צריך כשבוע נתונים)'
     : rec.status === 'low' ? 'התאוששות: ירודה' : 'התאוששות: תקינה'
   return (
-    <details className="card watch-row">
+    <details className="flat watch-row">
       <summary>
         <span>⌚ {n(d.steps) ?? '–'} צעדים</span>
         <span className={`rec-status ${rec.status}`}>{recText}</span>
