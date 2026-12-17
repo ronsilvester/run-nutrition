@@ -20,7 +20,7 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
   )
 }
 
-export function Ring({ value, max, label, unit, color }: { value: number; max: number; label: string; unit: string; color: string }) {
+export function Ring({ value, max, label, unit, color, tag }: { value: number; max: number; label: string; unit: string; color: string; tag?: string }) {
   const remaining = Math.round(max - value)
   const frac = max > 0 ? Math.min(1, value / max) : 0
   const over = remaining < 0
@@ -39,6 +39,7 @@ export function Ring({ value, max, label, unit, color }: { value: number; max: n
         </div>
       </div>
       <div className="ring-label">{label}<br /><bdi dir="ltr">{Math.round(value).toLocaleString('he-IL')}/{Math.round(max).toLocaleString('he-IL')}</bdi></div>
+      {tag && <span className="ring-tag">{tag}</span>}
     </div>
   )
 }

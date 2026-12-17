@@ -13,7 +13,7 @@ import { groupMeals } from '../lib/meals'
 import { AddFood, EditEntry, QuantityPicker, TemplateQuickEdit, logProduct } from '../components/food'
 import { ironTip, lowEaRecommendation, preSleepProtein, recovery } from '../engine/advice'
 import { energyAvailability } from '../lib/ea'
-import { Bar, Ring } from '../components/ui'
+import { Ring } from '../components/ui'
 import { WorkoutEditor } from './Workouts'
 import { intervalShort } from '../lib/intervals'
 import { SettingsSheet, WeightSheet } from './Profile'
@@ -68,6 +68,9 @@ export function Today() {
     targets && isToday ? ironTip(eaten.iron, targets.iron, todayWs.some((w) => w.type !== 'rest' && w.status !== 'skipped')) : null,
     targets && isToday ? preSleepProtein(new Date().getHours(), targets.protein - eaten.protein) : null,
   ].filter((r): r is Recommendation => r != null)
+  // Why today's carbs are high: the day's main session.
+  const mainWorkout = todayWs.find((w) => w.type !== 'rest' && w.status !== 'skipped')
+  const carbTag = mainWorkout ? WORKOUT_LABEL[mainWorkout.type] : undefined
   const allRecs = [...(lowEa ? [lowEa] : []), ...recs, ...tips]
 
   return (
@@ -89,6 +92,7 @@ export function Today() {
         <section className="card hero">
           <div className="rings">
             <Ring value={eaten.kcal} max={targets.kcal} label="קלוריות" unit='קק"ל' color="var(--accent)" />
+            <Ring value={eaten.carbs} max={targets.carbs} label="פחמימות" unit="ג'" color="var(--carbs)" tag={carbTag} />
             <Ring value={eaten.protein} max={targets.protein} label="חלבון" unit="ג'" color="var(--protein)" />
             <Ring value={waterMl} max={targets.waterMl} label="מים" unit='מ"ל' color="var(--water)" />
           </div>
@@ -99,6 +103,17 @@ export function Today() {
             {water.length > 0 && <button className="btn sm ghost" onClick={() => db.water.delete(water[water.length - 1].id!)} aria-label="ביטול המים האחרונים">ביטול</button>}
           </div>
           <WeekLine date={date} onOpen={() => setSheet('week')} />
+          <details className="explain">
+            <summary>איך חושב היעד?</summary>
+            <p>
+              מגמת משקל {targets.trendKg} ק"ג · עומס {targets.load} · הוצאה צפויה {targets.plannedExpenditure} קק"ל
+              (מנוחה {targets.bmr} + יומיומית {targets.neat} + אימון {targets.exerciseNet})
+              − גירעון {targets.deficit}
+              {targets.weeklyAdjustment !== 0 && ` ${targets.weeklyAdjustment > 0 ? '+' : '−'} איזון שבועי ${Math.abs(targets.weeklyAdjustment)}`}.
+            </p>
+            {targets.notes.map((n, i) => <p key={i} className="muted small">• {n}</p>)}
+            {isFuture && <p className="muted small">• תצוגה מקדימה: היעד ייקבע סופית בבוקר של אותו יום.</p>}
+          </details>
         </section>
       ) : (
         <section className="card"><p className="muted">כדי לחשב יעדים צריך להזין משקל (⚖ שקילה למעלה).</p></section>
@@ -123,29 +138,6 @@ export function Today() {
       </section>
 
       <WatchRow date={date} />
-
-      {/* Nutrients */}
-      {targets && (
-        <section className="flat">
-          <h3 className="sec-title">רכיבים</h3>
-          <Bar label="פחמימות" value={eaten.carbs} max={targets.carbs} unit="ג'" />
-          <Bar label="שומן" value={eaten.fat} max={targets.fat} unit="ג'" />
-          <Bar label="סיבים" value={eaten.fiber} max={targets.fiber} unit="ג'" partial={eaten.partial.fiber} />
-          <Bar label="ברזל" value={eaten.iron} max={targets.iron} unit='מ"ג' partial={eaten.partial.iron} />
-          <Bar label="סידן" value={eaten.calcium} max={targets.calcium} unit='מ"ג' partial={eaten.partial.calcium} />
-          <details className="explain">
-            <summary>איך חושב היעד?</summary>
-            <p>
-              מגמת משקל {targets.trendKg} ק"ג · עומס {targets.load} · הוצאה צפויה {targets.plannedExpenditure} קק"ל
-              (מנוחה {targets.bmr} + יומיומית {targets.neat} + אימון {targets.exerciseNet})
-              − גירעון {targets.deficit}
-              {targets.weeklyAdjustment !== 0 && ` ${targets.weeklyAdjustment > 0 ? '+' : '−'} איזון שבועי ${Math.abs(targets.weeklyAdjustment)}`}.
-            </p>
-            {targets.notes.map((n, i) => <p key={i} className="muted small">• {n}</p>)}
-            {isFuture && <p className="muted small">• תצוגה מקדימה: היעד ייקבע סופית בבוקר של אותו יום.</p>}
-          </details>
-        </section>
-      )}
 
       {/* Food: one list for the day */}
       <section className="flat">

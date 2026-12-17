@@ -10,6 +10,7 @@
   --accent: #ec8d66;
   --on-accent: #1c1916;
   --protein: #b9a2e8;
+  --carbs: #e9c06a;
   --water: #7cc4e8;
   --warn: #e3a64a;
   --danger: #ff8a80;
@@ -118,13 +119,13 @@ input[type=range] { padding: 0; accent-color: var(--accent); }
 /* Today */
 .date-nav { display: flex; align-items: center; justify-content: space-between; }
 .date-title { border: 0; background: none; font-size: 1.2rem; font-weight: 700; }
-.rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 6px; }
+.rings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
 .ring { display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .ring-dial { position: relative; width: 100%; max-width: 112px; aspect-ratio: 1; }
 .ring-dial svg { width: 100%; height: 100%; display: block; }
 .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.ring-num { font-size: 1.3rem; font-weight: 700; line-height: 1.1; }
-.ring-sub { font-size: 0.7rem; color: var(--muted); }
+.ring-num { font-size: 1.05rem; font-weight: 700; line-height: 1.1; }
+.ring-sub { font-size: 0.68rem; color: var(--muted); }
 .ring-label { font-size: 0.78rem; color: var(--muted); margin-top: 4px; text-align: center; line-height: 1.3; }
 .bar { margin: 8px 0; }
 .bar-top { display: flex; justify-content: space-between; font-size: 0.88rem; }
@@ -295,3 +296,6 @@ textarea.token { font-family: ui-monospace, monospace; font-size: 0.75rem; }
 .free-text > .btn { align-self: flex-start; min-height: 44px; }
 .alts { padding: 0 4px 8px; }
 .alts .link { min-height: 44px; text-align: start; }
+
+.ring-tag { display: block; width: fit-content; margin: 2px auto 0; font-size: 0.68rem; color: var(--carbs); background: color-mix(in srgb, var(--carbs) 14%, transparent); border-radius: 99px; padding: 1px 7px; }
+.hero .explain { margin-top: 8px; font-size: 0.85rem; }
