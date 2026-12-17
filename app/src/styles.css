@@ -299,3 +299,4 @@ textarea.token { font-family: ui-monospace, monospace; font-size: 0.75rem; }
 
 .ring-tag { display: block; width: fit-content; margin: 2px auto 0; font-size: 0.68rem; color: var(--carbs); background: color-mix(in srgb, var(--carbs) 14%, transparent); border-radius: 99px; padding: 1px 7px; }
 .hero .explain { margin-top: 8px; font-size: 0.85rem; }
+.veg-btn { border: 0; color: var(--easy); background: var(--easy-bg); }

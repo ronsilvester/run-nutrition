@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../db'
+import { db, VEG_PORTION } from '../db'
+import { VIRTUAL_UNIT_G } from '../lib/recipe'
 import { recommendations } from '../engine/recommendations'
 import { resolve } from '../engine/engine'
 import { addDays, label, today, weekStart } from '../lib/dates'
@@ -42,6 +43,14 @@ export function Today() {
     ...(await db.products.filter((p) => !!p.recipe).toArray()).map((p) => ({ key: `p${p.id}`, name: p.name, uses: p.uses ?? 0, template: undefined, pot: p })),
   ].sort((a, b) => b.uses - a.uses), []) ?? []
   const ea = useLiveQuery(() => energyAvailability(date), [date])
+  const veg = useLiveQuery(() => db.products.filter((p) => p.name === VEG_PORTION).first(), [])
+  const vegEntry = veg ? entries.find((e) => e.productId === veg.id && !e.mealId) : undefined
+  /** One tap = one more vegetable serving; today's servings stay a single row. */
+  async function addVeg() {
+    if (!veg) return
+    if (vegEntry) await db.food.update(vegEntry.id!, { qty: vegEntry.qty + 1, grams: vegEntry.grams + VIRTUAL_UNIT_G })
+    else await logProduct(date, veg, 1, 'מנה', VIRTUAL_UNIT_G)
+  }
 
   const isFuture = date > today()
   // Lock today's target on first open; future days are a live preview of the plan.
@@ -141,8 +150,9 @@ export function Today() {
           <h3>מה אכלתי{entries.length > 0 && <span className="muted small"> · {fmt(eaten.kcal)} קק"ל · {fmt(eaten.protein)} ג' חלבון</span>}</h3>
           <button className="btn primary sm" onClick={() => setAdding(true)}>+ הוספה</button>
         </div>
-        {quickItems.length > 0 && (
+        {(quickItems.length > 0 || veg) && (
           <div className="quick" aria-label="ארוחות קבועות וסירים">
+            {veg && <button className="quick-btn veg-btn" onClick={addVeg}>+ מנת ירקות{vegEntry ? ` (${fmt(vegEntry.qty)})` : ''}</button>}
             {quickItems.map((q) => <button key={q.key} className="quick-btn" onClick={() => q.template ? setQuick(q.template) : setPot(q.pot!)}>{q.pot ? '🍲 ' : ''}{q.name}</button>)}
           </div>
         )}
