@@ -22,7 +22,7 @@ export const getSettings = () => db.settings.get('garmin')
  */
 export const clean = (v: string) => v.replace(/[^\x21-\x7E]/g, '')
 
-function timeoutSignal(ms: number): AbortSignal {
+export function timeoutSignal(ms: number): AbortSignal {
   // AbortSignal.timeout is missing on older iOS.
   if ('timeout' in AbortSignal) return AbortSignal.timeout(ms)
   const c = new AbortController()

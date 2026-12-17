@@ -133,12 +133,49 @@ gcloud run services update fuel-relay --region europe-west1 --update-env-vars "A
 
 **עדכון קוד השרת:** מריצים שוב את הפקודה משלב 6.
 
+## 10. כתיבה חופשית עם בינה מלאכותית (רשות)
+השרת שולח לבינה המלאכותית (Claude) רק את הטקסט שכתבת ואת שמות המוצרים השמורים, בלי ערכים תזונתיים ובלי היסטוריה. העלות היא לפי שימוש, בערך 1–2 סנט לכל זיהוי.
+
+**א. מפתח:** נכנסים ל-platform.claude.com, פותחים חשבון, מוסיפים אמצעי תשלום, ויוצרים מפתח ב-API keys. מומלץ להגדיר ב-Limits תקרת הוצאה חודשית, למשל 5$. את המפתח לא שולחים לאף אחד.
+
+**ב. שמירת המפתח בכספת של Google Cloud.** הפקודה השנייה מחכה בשקט: מדביקים את המפתח (הוא לא יוצג על המסך) ולוחצים Enter.
+
+<div dir="ltr">
+
+```bash
+gcloud services enable secretmanager.googleapis.com
+```
+
+```bash
+read -s KEY && printf %s "$KEY" | gcloud secrets create anthropic-key --data-file=- && unset KEY
+```
+
+```bash
+PROJECT_NUMBER=$(gcloud projects describe $(gcloud config get-value project) --format='value(projectNumber)') && gcloud secrets add-iam-policy-binding anthropic-key --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" --role=roles/secretmanager.secretAccessor
+```
+
+</div>
+
+**ג. העלאת השרת המעודכן עם המפתח** (מתוך התיקייה `server`; ההגדרות הקיימות נשמרות):
+
+<div dir="ltr">
+
+```bash
+gcloud run deploy fuel-relay --source . --region europe-west1 --update-secrets ANTHROPIC_API_KEY=anthropic-key:latest
+```
+
+</div>
+
+**החלפת מפתח בהמשך:** <span dir="ltr">`read -s KEY && printf %s "$KEY" | gcloud secrets versions add anthropic-key --data-file=- && unset KEY`</span>, ואז שוב הפקודה מסעיף ג.
+
 ## תקלות
 | הודעה באפליקציה | מה לעשות |
 |---|---|
 | "צריך להתחבר מחדש לגרמין" | להריץ שוב את `login_once.py` ולהדביק טוקן חדש (פרופיל → עריכה / טוקן חדש) |
 | "הקוד הסודי של השרת לא תואם" | לבדוק שהקוד באפליקציה זהה לזה שהוגדר בשלב 6 |
 | "לא הצלחתי להגיע לשרת" | לבדוק את הכתובת, ושהכתובת של האפליקציה מופיעה ב-ALLOWED_ORIGINS |
+| "הבינה המלאכותית עוד לא הוגדרה בשרת" | לבצע את שלב 10 |
+| "המפתח של הבינה המלאכותית בשרת לא תקין" | ליצור מפתח חדש ולהחליף אותו (סוף שלב 10) |
 | "צריך להתחבר מחדש" מיד אחרי טוקן חדש | ייתכן שגרמין חוסמים בקשות מ-Google Cloud. אפשר להריץ את השרת על ה-Mac, ונדבר על זה |
 
 **על הטוקן:** הוא נשמר רק בטלפון, ונשלח לשרת בכל סנכרון. גרמין מחליפים אותו מדי פעם, והאפליקציה שומרת את החדש לבד. אם לא סנכרנת זמן רב (שבועות), ייתכן שתצטרכי להריץ שוב את הסקריפט.

@@ -9,6 +9,7 @@ import { ProductEditor } from './ProductEditor'
 import { ProductFinder } from './ProductFinder'
 import { Segmented, Sheet } from './ui'
 import { unitOnly } from '../lib/recipe'
+import { aiAvailable, fitUnit, parseFoodText, type Suggestion } from '../lib/ai'
 
 function MacroLine({ t }: { t: ReturnType<typeof scale> }) {
   return (
@@ -79,8 +80,9 @@ export function AddFood({ date, onClose }: { date: string; onClose: () => void }
   const [draft, setDraft] = useState<ProductDraft | null>(null)
   const [picked, setPicked] = useState<Product | null>(null)
   const [mode, setMode] = useState<'single' | 'meal'>('single')
+  const [parsed, setParsed] = useState<Suggestion[]>([])
 
-  if (mode === 'meal') return <MealBuilder date={date} onClose={onClose} onSingle={() => setMode('single')} />
+  if (mode === 'meal') return <MealBuilder date={date} onClose={onClose} onSingle={() => setMode('single')} initial={parsed} />
 
   if (picked) {
     return (
@@ -91,6 +93,7 @@ export function AddFood({ date, onClose }: { date: string; onClose: () => void }
   if (draft) return <ProductEditor initial={draft} onClose={() => setDraft(null)} onSaved={setPicked} />
   return (
     <Sheet title="הוספת אוכל" onClose={onClose}>
+      <FreeText onParsed={(sg) => { setParsed(sg); setMode('meal') }} />
       <Segmented value={mode} onChange={setMode} options={[['single', 'פריט בודד'], ['meal', 'ארוחה (כמה פריטים)']]} />
       <ProductFinder onPickSaved={setPicked} onNewDraft={setDraft} />
     </Sheet>
@@ -222,12 +225,26 @@ export function CategoryField({ value, onChange }: { value: string; onChange: (v
 }
 
 /** Several items in one go: build a basket, log it as one meal, optionally keep it as a recurring meal. */
-function MealBuilder({ date, onClose, onSingle }: { date: string; onClose: () => void; onSingle: () => void }) {
+type BasketItem = { product: Product; qty: number; unitLabel: string; grams: number; alternatives?: Product[] }
+
+function altLabel(i: BasketItem): string {
+  const others = i.alternatives!.length - 1
+  const more = others === 1 ? 'יש עוד אפשרות אחת' : `יש עוד ${others} אפשרויות`
+  return i.alternatives![0].id === i.product.id ? `נבחר הכי בשימוש · ${more} – להחליף?` : 'הוחלף · לראות את כל האפשרויות'
+}
+
+const fromSuggestions = (sg: Suggestion[]): BasketItem[] => sg.flatMap((x) => (x.chosen
+  ? [{ product: x.chosen, qty: x.qty, unitLabel: x.unitLabel, grams: gramsFor(x.chosen, x.qty, x.unitLabel), alternatives: x.alternatives }]
+  : []))
+
+function MealBuilder({ date, onClose, onSingle, initial = [] }: { date: string; onClose: () => void; onSingle: () => void; initial?: Suggestion[] }) {
   const [name, setName] = useState('')
-  const [items, setItems] = useState<{ product: Product; qty: number; unitLabel: string; grams: number }[]>([])
+  const [items, setItems] = useState<BasketItem[]>(() => fromSuggestions(initial))
+  const [missing, setMissing] = useState<string[]>(() => initial.filter((x) => !x.chosen).map((x) => x.phrase))
+  const [openAlt, setOpenAlt] = useState<number | null>(null)
   const [picked, setPicked] = useState<{ product: Product; index?: number } | null>(null)
   const [draft, setDraft] = useState<ProductDraft | null>(null)
-  const [finding, setFinding] = useState(true)
+  const [finding, setFinding] = useState(!initial.length)
   const [keep, setKeep] = useState(false)
   const [category, setCategory] = useState('בוקר')
   const [saving, setSaving] = useState(false)
@@ -239,7 +256,7 @@ function MealBuilder({ date, onClose, onSingle }: { date: string; onClose: () =>
       confirmLabel={cur ? 'עדכון' : 'לסל'} onClose={() => setPicked(null)}
       onDelete={cur ? () => { setItems(items.filter((_, j) => j !== picked.index)); setPicked(null) } : undefined}
       onConfirm={(v) => {
-        const row = { product: picked.product, ...v }
+        const row = { product: picked.product, ...v, alternatives: cur?.product === picked.product ? cur.alternatives : undefined }
         setItems(picked.index != null ? items.map((x, j) => (j === picked.index ? row : x)) : [...items, row])
         setPicked(null); setFinding(false)
       }} />
@@ -266,6 +283,15 @@ function MealBuilder({ date, onClose, onSingle }: { date: string; onClose: () =>
         {items.length ? `הוספה ליומן · ${items.length} פריטים · ${fmt(total.kcal)} קק"ל` : 'הוספה ליומן'}
       </button>}>
       <Segmented value={'meal' as 'single' | 'meal'} onChange={(m) => m === 'single' && onSingle()} options={[['single', 'פריט בודד'], ['meal', 'ארוחה (כמה פריטים)']]} />
+      <FreeText onParsed={(sg) => {
+        setItems([...items, ...fromSuggestions(sg)])
+        setMissing([...missing, ...sg.filter((x) => !x.chosen).map((x) => x.phrase)])
+        setFinding(false)
+      }} />
+      {missing.length > 0 && (
+        <p className="note warn-note">לא מצאתי במוצרים השמורים: {missing.join(', ')}. אפשר להוסיף אותם ידנית למטה.
+          {' '}<button className="link small" onClick={() => setMissing([])}>הסתרה</button></p>
+      )}
       <label className="field"><span>שם הארוחה (לא חובה)</span>
         <input value={name} placeholder="למשל: ארוחת בוקר" onChange={(e) => setName(e.target.value)} />
       </label>
@@ -275,9 +301,27 @@ function MealBuilder({ date, onClose, onSingle }: { date: string; onClose: () =>
             {items.map((i, j) => (
               <li key={j}>
                 <button className="list-item" onClick={() => setPicked({ product: i.product, index: j })}>
-                  <span>{i.product.name} <span className="muted small">· {i.qty} {i.unitLabel}</span></span>
+                  <span>{i.product.name}{i.product.brand && <span className="muted"> · {i.product.brand}</span>} <span className="muted small">· {i.qty} {i.unitLabel}</span></span>
                   <span className="muted small">{fmt(scale(i.product.per100, i.grams).kcal)} קק"ל</span>
                 </button>
+                {(i.alternatives?.length ?? 0) > 1 && (
+                  <div className="alts">
+                    <button className="link small" aria-expanded={openAlt === j} onClick={() => setOpenAlt(openAlt === j ? null : j)}>
+                      {altLabel(i)} {openAlt === j ? '▴' : '▾'}
+                    </button>
+                    {openAlt === j && (
+                      <div className="chips">
+                        {i.alternatives!.map((p) => (
+                          <button key={p.id} className={p.id === i.product.id ? 'chip on' : 'chip'} onClick={() => {
+                            const u = fitUnit(p, i.unitLabel, i.qty)
+                            setItems(items.map((x, k) => (k === j ? { ...x, product: p, ...u, grams: gramsFor(p, u.qty, u.unitLabel) } : x)))
+                            setOpenAlt(null)
+                          }}>{p.name}{p.brand ? ` · ${p.brand}` : ''}</button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -295,5 +339,35 @@ function MealBuilder({ date, onClose, onSingle }: { date: string; onClose: () =>
         </div>
       )}
     </Sheet>
+  )
+}
+
+/** Free text → saved products, via the relay server's AI. Hidden until the server is set up. */
+function FreeText({ onParsed }: { onParsed: (s: Suggestion[]) => void }) {
+  const settings = useLiveQuery(() => db.settings.get('garmin'), [])
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!aiAvailable(settings)) return null
+  async function go() {
+    if (!text.trim() || busy) return
+    setBusy(true); setError(null)
+    try {
+      onParsed(await parseFoodText(text.trim()))
+      setText('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="free-text">
+      <label className="field"><span>✍️ כתיבה חופשית</span>
+        <textarea rows={2} value={text} placeholder="למשל: 2 ביצים, לחמנייה וגבינה 5%" onChange={(e) => setText(e.target.value)} />
+      </label>
+      <button className="btn" disabled={!text.trim() || busy} onClick={go}>{busy ? 'מזהה…' : 'זיהוי'}</button>
+      {error && <p className="note warn-note" role="alert">{error}</p>}
+    </div>
   )
 }

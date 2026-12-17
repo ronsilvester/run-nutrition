@@ -286,3 +286,10 @@ textarea.token { font-family: ui-monospace, monospace; font-size: 0.75rem; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .check input { width: 22px; height: 22px; accent-color: var(--accent); }
 .keep { display: flex; flex-direction: column; gap: 6px; }
+
+/* Free text (AI) */
+.free-text { display: flex; flex-direction: column; gap: 6px; }
+.free-text textarea { width: 100%; min-height: 60px; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); resize: vertical; }
+.free-text > .btn { align-self: flex-start; min-height: 44px; }
+.alts { padding: 0 4px 8px; }
+.alts .link { min-height: 44px; text-align: start; }
