@@ -162,7 +162,7 @@ export function ProductTags({ p, alcohol }: { p: Pick<Product, 'per100' | 'perUn
 
 /** Short line under a saved product: pot portions, kcal per unit, or the first unit. */
 function productHint(p: Product): string {
-  if (p.recipe) return `סיר · ${p.recipe.portions} מנות`
+  if (p.recipe) return unitOnly(p) ? 'סיר · צריך להוסיף משקל' : `סיר · ${Math.round(p.per100.kcal)} קק"ל ל-100 ג'`
   if (p.perUnit) return `${Math.round(toPerUnit(p).kcal)} קק"ל ל${p.perUnit.name}`
   return p.units[0] ? `${p.units[0].name} ${p.units[0].grams} ג'` : `${Math.round(p.per100.kcal)} קק"ל ל-100 ג'`
 }

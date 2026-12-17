@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estimateCookedGrams, fromPerUnit, netWeight, recipeNutrition, toPerUnit, unitOnly } from './recipe'
+import { fromPerUnit, netWeight, recipeNutrition, toPerUnit, unitOnly } from './recipe'
 import { scale } from './nutrition'
 
 const egg = { kcal: 70, protein: 6, carbs: 0.5, fat: 5, fiber: 0, iron: 0.9, calcium: null }
@@ -25,18 +25,13 @@ describe('per-unit products', () => {
 describe('pot recipes', () => {
   const rice = { per100: { kcal: 360, protein: 7, carbs: 80, fat: 1, fiber: 1, iron: null, calcium: null }, grams: 500 }
   const chicken = { per100: { kcal: 120, protein: 23, carbs: 0, fat: 3, fiber: null, iron: 1, calcium: null }, grams: 1000 }
-  it('by portion when not weighed', () => {
-    const r = recipeNutrition([rice, chicken], 6)
+  it('per cooked 100 g of the whole pot, grams only', () => {
+    const r = recipeNutrition([rice, chicken], 2400)
     expect(r.total.kcal).toBe(3000)
-    expect(r.per100.kcal).toBe(500) // per portion (virtual 100 g)
-    expect(r.units).toEqual([{ name: 'מנה', grams: 100 }])
-    expect(r.per100.fiber).toBeCloseTo(5 / 6, 2)
-    expect(r.per100.calcium).toBeNull()
-  })
-  it('per cooked 100 g when weighed', () => {
-    const r = recipeNutrition([rice, chicken], 6, 2400)
     expect(r.per100.kcal).toBe(125)
-    expect(r.units[0]).toEqual({ name: 'מנה', grams: 400 })
+    expect(r.units).toEqual([])
+    expect(r.perUnit).toBeUndefined()
+    expect(r.per100.calcium).toBeNull()
     expect(scale(r.per100, 400).kcal).toBe(500)
   })
   it('subtracts the pot', () => {
@@ -50,9 +45,5 @@ describe('cooked weight helpers', () => {
   it('adds back what was eaten before weighing', () => {
     expect(netWeight(1400, 500, 300)).toBe(1200)
     expect(netWeight(400, 500, 300)).toBeUndefined()
-  })
-  it('estimates dry pasta and rice by their yield', () => {
-    expect(estimateCookedGrams([{ name: 'פסטה פנה', grams: 500 }, { name: 'רסק עגבניות', grams: 200 }])).toEqual({ grams: 1350, grains: true })
-    expect(estimateCookedGrams([{ name: 'אורז מבושל', grams: 300 }])).toEqual({ grams: 300, grains: false })
   })
 })

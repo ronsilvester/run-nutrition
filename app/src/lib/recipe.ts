@@ -33,29 +33,23 @@ export function toPerUnit(p: Pick<Product, 'per100' | 'perUnit'>): Nutrients {
   return out
 }
 
-export const PORTION = 'מנה'
-
 /**
- * Pot nutrition: sum of all ingredients. With the cooked net weight, values are per 100 g of cooked food
- * (cooking changes weight, so raw weights can't be used) and a portion is net / portions.
- * Without it, logging is by portion only. A nutrient unknown in every ingredient stays unknown.
+ * Pot nutrition: sum of all ingredients, per 100 g of the cooked food (net weight of the whole pot) –
+ * cooking changes weight, so raw weights can't be used. Logged in grams only.
+ * A nutrient unknown in every ingredient stays unknown.
  */
-export function recipeNutrition(ingredients: { per100: Nutrients; grams: number }[], portions: number, netGrams?: number): Pick<Product, 'per100' | 'units' | 'perUnit'> & { total: Nutrients } {
+export function recipeNutrition(ingredients: { per100: Nutrients; grams: number }[], netGrams: number): Pick<Product, 'per100' | 'units' | 'perUnit'> & { total: Nutrients } {
   const total = {} as Nutrients
+  const per100 = {} as Nutrients
   for (const k of NUTRIENT_KEYS) {
     const known = ingredients.filter((i) => i.per100[k] != null)
-    ;(total as unknown as Record<string, number | null>)[k] = known.length || k === 'kcal' || k === 'protein' || k === 'carbs' || k === 'fat'
+    const t = known.length || k === 'kcal' || k === 'protein' || k === 'carbs' || k === 'fat'
       ? known.reduce((s, i) => s + (i.per100[k]! * i.grams) / 100, 0)
       : null
+    ;(total as unknown as Record<string, number | null>)[k] = t
+    ;(per100 as unknown as Record<string, number | null>)[k] = t == null ? null : round((t * 100) / netGrams)
   }
-  const n = Math.max(1, portions)
-  const perPortion = {} as Nutrients
-  for (const k of NUTRIENT_KEYS) {
-    const v = total[k]
-    ;(perPortion as unknown as Record<string, number | null>)[k] = v == null ? null : v / n
-  }
-  const net = netGrams && netGrams > 0 ? netGrams : undefined
-  return { ...fromPerUnit(perPortion, PORTION, net ? round(net / n) : undefined), total }
+  return { per100, units: [], perUnit: undefined, total }
 }
 
 /** Net cooked weight of the whole pot: weighed minus the empty pot, plus what was eaten before weighing. */
@@ -63,24 +57,4 @@ export function netWeight(weighed?: number, potGrams?: number, eatenBefore = 0):
   if (!weighed) return undefined
   const net = weighed - (potGrams ?? 0)
   return net > 0 ? net + Math.max(0, eatenBefore) : undefined
-}
-
-/**
- * Dry grains absorb water: cooked ≈ dry × factor (USDA FoodData Central dry vs cooked servings;
- * pasta ≈ 2.2–2.5, white rice ≈ 2.5–3, lentils ≈ 2.4). Cooking time changes it, so the result is an estimate.
- */
-const YIELD: [RegExp, number][] = [
-  [/פסטה|ספגטי|אטריות|פנה|פוזילי|מקרוני|לזניה|נודלס/, 2.3],
-  [/אורז|קינואה|בורגול|כוסמת|פתיתים|קוסקוס/, 2.6],
-  [/עדשים|חומוס יבש|שעועית יבשה|גרגרי חומוס/, 2.4],
-]
-/** Estimated cooked weight from the raw ingredients: dry grains × their yield, everything else as is. */
-export function estimateCookedGrams(items: { name: string; grams: number }[]): { grams: number; grains: boolean } {
-  let grams = 0, grains = false
-  for (const it of items) {
-    const f = /מבושל|מוכן|קפוא/.test(it.name) ? undefined : YIELD.find(([re]) => re.test(it.name))?.[1]
-    if (f) grains = true
-    grams += it.grams * (f ?? 1)
-  }
-  return { grams: Math.round(grams / 10) * 10, grains }
 }

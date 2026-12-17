@@ -8,6 +8,7 @@ import { ProductFinder, SavedList } from '../components/ProductFinder'
 import { TemplateEditor } from '../components/food'
 import { Segmented, Sheet } from '../components/ui'
 import { RecipeEditor } from '../components/Recipe'
+import { unitOnly } from '../lib/recipe'
 
 export function Products() {
   const [tab, setTab] = useState<'products' | 'templates' | 'categories'>('products')
@@ -56,7 +57,7 @@ function TemplatesTab() {
           <li key={r.id}>
             <button className="list-item" onClick={() => setRecipe(r)}>
               <strong>{r.name}</strong>
-              <span className="muted small">{r.recipe!.portions} מנות{r.uses ? ` · ${r.uses} פעמים` : ''}</span>
+              <span className="muted small">{unitOnly(r) ? 'בלי משקל' : `${Math.round(r.per100.kcal)} קק"ל ל-100 ג'`}{r.uses ? ` · ${r.uses} פעמים` : ''}</span>
             </button>
           </li>
         ))}

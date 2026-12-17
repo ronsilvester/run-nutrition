@@ -82,8 +82,8 @@ function QuantityPickerInner({ product, initial, onClose, onConfirm, onDelete, c
       <MacroLine t={scale(product.per100, grams)} />
       {onAddWeight && (
         <p className="muted small center">
-          הסיר נשמר בלי משקל, אז אפשר לרשום רק במנות.{' '}
-          <button type="button" className="link" onClick={onAddWeight}>להוסיף משקל (גם משוער) ולרשום בגרמים</button>
+          הסיר נשמר בלי משקל.{' '}
+          <button type="button" className="link" onClick={onAddWeight}>להוסיף את משקל הסיר ולרשום בגרמים</button>
         </p>
       )}
     </Sheet>
