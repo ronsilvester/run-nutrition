@@ -133,10 +133,10 @@ gcloud run services update fuel-relay --region europe-west1 --update-env-vars "A
 
 **עדכון קוד השרת:** מריצים שוב את הפקודה משלב 6.
 
-## 10. כתיבה חופשית עם בינה מלאכותית (רשות)
-השרת שולח לבינה המלאכותית (Claude) רק את הטקסט שכתבת ואת שמות המוצרים השמורים, בלי ערכים תזונתיים ובלי היסטוריה. העלות היא לפי שימוש, בערך 1–2 סנט לכל זיהוי.
+## 10. כתיבה חופשית עם בינה מלאכותית – Gemini (רשות)
+השרת שולח ל-Gemini רק את הטקסט שכתבת ואת שמות המוצרים השמורים, בלי ערכים תזונתיים ובלי היסטוריה. המודל הוא `gemini-4-hydrogen`, שנמצא במסלול החינמי. **במסלול החינמי Google רשאים להשתמש בתוכן הזה לשיפור המוצרים שלהם.**
 
-**א. מפתח:** נכנסים ל-platform.claude.com, פותחים חשבון, מוסיפים אמצעי תשלום, ויוצרים מפתח ב-API keys. מומלץ להגדיר ב-Limits תקרת הוצאה חודשית, למשל 5$. את המפתח לא שולחים לאף אחד.
+**א. מפתח:** נכנסים ל-aistudio.google.com עם חשבון הגוגל ולוחצים Get API key → Create API key. כדאי ליצור אותו **בפרויקט חדש** ולא בפרויקט של השרת (`fuel-relay`), כי לפרויקט של השרת מחובר אמצעי תשלום, ומפתח בפרויקט כזה עלול להיות במסלול בתשלום. את המפתח לא שולחים לאף אחד.
 
 **ב. שמירת המפתח בכספת של Google Cloud.** הפקודה השנייה מחכה בשקט: מדביקים את המפתח (הוא לא יוצג על המסך) ולוחצים Enter.
 
@@ -147,11 +147,11 @@ gcloud services enable secretmanager.googleapis.com
 ```
 
 ```bash
-read -s KEY && printf %s "$KEY" | gcloud secrets create anthropic-key --data-file=- && unset KEY
+read -s KEY && printf %s "$KEY" | gcloud secrets create gemini-key --data-file=- && unset KEY
 ```
 
 ```bash
-PROJECT_NUMBER=$(gcloud projects describe $(gcloud config get-value project) --format='value(projectNumber)') && gcloud secrets add-iam-policy-binding anthropic-key --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" --role=roles/secretmanager.secretAccessor
+PROJECT_NUMBER=$(gcloud projects describe $(gcloud config get-value project) --format='value(projectNumber)') && gcloud secrets add-iam-policy-binding gemini-key --member="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com" --role=roles/secretmanager.secretAccessor
 ```
 
 </div>
@@ -161,12 +161,12 @@ PROJECT_NUMBER=$(gcloud projects describe $(gcloud config get-value project) --f
 <div dir="ltr">
 
 ```bash
-gcloud run deploy fuel-relay --source . --region europe-west1 --update-secrets ANTHROPIC_API_KEY=anthropic-key:latest
+gcloud run deploy fuel-relay --source . --region europe-west1 --update-secrets GEMINI_API_KEY=gemini-key:latest
 ```
 
 </div>
 
-**החלפת מפתח בהמשך:** <span dir="ltr">`read -s KEY && printf %s "$KEY" | gcloud secrets versions add anthropic-key --data-file=- && unset KEY`</span>, ואז שוב הפקודה מסעיף ג.
+**החלפת מפתח בהמשך:** <span dir="ltr">`read -s KEY && printf %s "$KEY" | gcloud secrets versions add gemini-key --data-file=- && unset KEY`</span>, ואז שוב הפקודה מסעיף ג.
 
 ## תקלות
 | הודעה באפליקציה | מה לעשות |

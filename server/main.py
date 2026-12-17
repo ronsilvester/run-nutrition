@@ -4,8 +4,8 @@
   if Garmin rotates them during the call, the new tokens are returned so the app can save them.
 - Every request must carry `Authorization: Bearer <APP_SECRET>` and come from an allowed origin.
 - FAKE_GARMIN=1 serves generated data, for local testing without a Garmin account.
-- /parse-food turns free text ("2 eggs and a slice of bread") into saved products, via Claude.
-  Needs ANTHROPIC_API_KEY; FAKE_AI=1 uses simple word matching instead, for local testing.
+- /parse-food turns free text ("2 eggs and a slice of bread") into saved products, via Gemini.
+  Needs GEMINI_API_KEY; FAKE_AI=1 uses simple word matching instead, for local testing.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ APP_SECRET = os.environ.get("APP_SECRET", "")
 ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 FAKE = os.environ.get("FAKE_GARMIN") == "1"
 FAKE_AI = os.environ.get("FAKE_AI") == "1"
-AI_MODEL = "claude-opus-5-5"
+AI_MODEL = "gemini-4-hydrogen"  # on the Gemini API free tier
 MAX_DAYS = 45
 DETAIL_DAYS = 7  # HRV and sleep only for the last week, to keep the call count low
 
@@ -288,42 +288,36 @@ def parse_food(body: ParseBody, authorization: str | None = Header(None)) -> dic
     check_auth(authorization)
     if FAKE_AI:
         return fake_parse(body)
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    if not os.environ.get("GEMINI_API_KEY"):
         raise HTTPException(503, "ai_not_configured")
 
-    import anthropic  # lazily, so the Garmin relay runs without it
+    from google import genai  # lazily, so the Garmin relay runs without it
+    from google.genai import errors, types
 
-    client = anthropic.Anthropic()
+    client = genai.Client()
     try:
-        res = client.beta.messages.parse(
+        res = client.models.generate_content(
             model=AI_MODEL,
-            max_tokens=4000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-            output_config={"effort": "low"},
-            # The product list is the same on every call, so it is cached.
-            system=[
-                {"type": "text", "text": PARSE_SYSTEM},
-                {"type": "text", "text": "Saved products (id | name | units):\n" + products_block(body.products),
-                 "cache_control": {"type": "ephemeral"}},
-            ],
-            messages=[{"role": "user", "content": body.text}],
-            output_format=ParseResult,
+            contents="Saved products (id | name | units):\n" + products_block(body.products) + "\n\nWhat I ate:\n" + body.text,
+            config=types.GenerateContentConfig(
+                system_instruction=PARSE_SYSTEM,
+                response_mime_type="application/json",
+                response_json_schema=ParseResult.model_json_schema(),
+            ),
         )
-    except anthropic.AuthenticationError:
-        raise HTTPException(503, "ai_bad_key")
-    except anthropic.RateLimitError:
-        raise HTTPException(429, "ai_busy")
-    except anthropic.APIStatusError as e:
-        log.warning("anthropic error %s", e.status_code)
+        parsed = ParseResult.model_validate_json(res.text or "")
+    except errors.APIError as e:
+        log.warning("gemini error %s", e.code)
+        if e.code == 429:
+            raise HTTPException(429, "ai_busy")
+        if e.code in (401, 403) or (e.code == 400 and "API key" in (e.message or "")):
+            raise HTTPException(503, "ai_bad_key")
         raise HTTPException(502, "ai_error")
-    except anthropic.APIConnectionError:
-        raise HTTPException(502, "ai_unreachable")
-    if res.stop_reason == "refusal" or res.parsed_output is None:
+    except ValueError:  # empty or blocked answer, or JSON that doesn't fit the schema
         raise HTTPException(422, "ai_no_answer")
     known = {p.id for p in body.products}
     items = [
         {**i.model_dump(), "product_ids": [x for x in i.product_ids if x in known]}
-        for i in res.parsed_output.items
+        for i in parsed.items
     ]
     return {"items": items}
