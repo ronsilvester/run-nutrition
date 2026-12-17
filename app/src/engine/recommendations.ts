@@ -6,10 +6,10 @@ import { WORKOUT_LABEL } from '../lib/labels'
 const r5 = (x: number) => Math.round(x / 5) * 5
 const SRC = {
   acsm: 'ACSM/AND/DC 2016',
-  jeuk: 'Jeukendrup 2014',
+  jeuk: 'IAAF/World Athletics 2019; Jeukendrup 2014',
   issn: 'ISSN 2017',
-  sawka: 'ACSM נוזלים 2007',
-  burke: 'Burke et al. 2011',
+  sawka: 'NATA נוזלים 2017',
+  burke: 'IAAF/World Athletics 2019',
 }
 
 function describe(w: Workout, c: Config) {

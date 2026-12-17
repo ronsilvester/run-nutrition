@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ironTip, lowEnergyAvailability, preSleepProtein, recovery } from './advice'
+import { lowEnergyAvailability, recovery } from './advice'
 import type { GarminDay } from '../types'
 
 const day = (date: string, hrv: number | null, restingHr: number | null): GarminDay =>
@@ -25,17 +25,5 @@ describe('energy availability', () => {
     expect(lowEnergyAvailability([{ intake: 1600, exercise: 400 }, { intake: 1500, exercise: 300 }, { intake: 1400, exercise: 200 }], ffm).warn).toBe(true)
     expect(lowEnergyAvailability([{ intake: 1600, exercise: 400 }, { intake: 2000, exercise: 300 }, { intake: 1400, exercise: 200 }], ffm).warn).toBe(false)
     expect(lowEnergyAvailability([{ intake: 1000, exercise: 0 }], ffm).warn).toBe(false)
-  })
-})
-
-describe('tips', () => {
-  it('pre-sleep protein only in the evening with protein left', () => {
-    expect(preSleepProtein(15, 40)).toBeNull()
-    expect(preSleepProtein(20, 10)).toBeNull()
-    expect(preSleepProtein(20, 35)?.title).toBe('לפני השינה')
-  })
-  it('iron tip when intake is low', () => {
-    expect(ironTip(15, 18, true)).toBeNull()
-    expect(ironTip(5, 18, true)?.text).toContain('אימון')
   })
 })

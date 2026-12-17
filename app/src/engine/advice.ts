@@ -39,32 +39,6 @@ export function lowEnergyAvailability(
   return { warn: eas.every((ea) => ea < c.eaFloor), avg: Math.round(mean(eas)) }
 }
 
-/** 30–40 g of slow protein before sleep supports overnight recovery (Res 2012; Snijders 2015; ISSN 2017). */
-export function preSleepProtein(hour: number, proteinLeftG: number): Recommendation | null {
-  if (hour < 19 || proteinLeftG < 20) return null
-  return {
-    when: 'day', title: 'לפני השינה',
-    text: `נשארו ${Math.round(proteinLeftG)} ג' חלבון. מנה של 30–40 ג' לפני השינה (קוטג', יוגורט, גבינה לבנה) תומכת בהתאוששות בלילה.`,
-    source: 'Res 2012; Snijders 2015; ISSN 2017',
-  }
-}
-
-/**
- * Iron absorption is better in the morning and is blunted 3–6 h after exercise by hepcidin;
- * vitamin C helps, tea/coffee/calcium hinder (Sim et al. 2019; Moretti 2015).
- */
-export function ironTip(ironEaten: number, ironTarget: number, hasWorkout: boolean): Recommendation | null {
-  if (ironEaten >= 0.7 * ironTarget) return null
-  return {
-    when: 'day', title: 'ברזל',
-    text: (hasWorkout
-      ? 'ספיגת ברזל טובה יותר בבוקר או סמוך לאימון, ופחות 3–6 שעות אחריו. '
-      : 'ספיגת ברזל טובה יותר בבוקר. ') +
-      'מזון עשיר בברזל עם ויטמין C (פלפל, הדרים), וקפה, תה ומוצרי חלב בהפרש של שעה לפחות.',
-    source: 'Sim et al. 2019; Moretti 2015',
-  }
-}
-
 export function lowEaRecommendation(avg: number): Recommendation {
   return {
     when: 'day', title: 'אנרגיה זמינה נמוכה',

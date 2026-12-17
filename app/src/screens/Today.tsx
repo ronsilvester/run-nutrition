@@ -11,7 +11,7 @@ import { firstSync, getSettings, isConfigured, syncGarmin, useSyncState } from '
 import type { DailyTargets, FoodEntry, MealTemplate, Product, Recommendation, Workout } from '../types'
 import { groupMeals } from '../lib/meals'
 import { AddFood, EditEntry, QuantityPicker, TemplateQuickEdit, logProduct } from '../components/food'
-import { ironTip, lowEaRecommendation, preSleepProtein, recovery } from '../engine/advice'
+import { lowEaRecommendation, recovery } from '../engine/advice'
 import { energyAvailability } from '../lib/ea'
 import { Ring } from '../components/ui'
 import { WorkoutEditor } from './Workouts'
@@ -64,14 +64,10 @@ export function Today() {
   const recs = targets ? recommendations(todayWs, tomorrowWs, targets.trendKg) : []
   const isToday = date === today()
   const lowEa = isToday && ea?.warn ? lowEaRecommendation(ea.avg!) : null
-  const tips = [
-    targets && isToday ? ironTip(eaten.iron, targets.iron, todayWs.some((w) => w.type !== 'rest' && w.status !== 'skipped')) : null,
-    targets && isToday ? preSleepProtein(new Date().getHours(), targets.protein - eaten.protein) : null,
-  ].filter((r): r is Recommendation => r != null)
   // Why today's carbs are high: the day's main session.
   const mainWorkout = todayWs.find((w) => w.type !== 'rest' && w.status !== 'skipped')
   const carbTag = mainWorkout ? WORKOUT_LABEL[mainWorkout.type] : undefined
-  const allRecs = [...(lowEa ? [lowEa] : []), ...recs, ...tips]
+  const allRecs = [...(lowEa ? [lowEa] : []), ...recs]
 
   return (
     <div className="screen">

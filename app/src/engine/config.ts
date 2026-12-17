@@ -3,7 +3,7 @@ import type { WorkoutType } from '../types'
 /**
  * Every tunable number of the calculation lives here.
  * Ranges come from: ACSM/AND/DC joint position (Thomas et al. 2016), ISSN protein stand (Jäger et al. 2017),
- * Jeukendrup 2014 (carbs during exercise), IOC RED-S consensus (Mountjoy et al. 2023),
+ * World Athletics/IAAF consensus (Burke et al. 2019), Jeukendrup 2014 (carbs during exercise), NATA fluids (McDermott et al. 2017), IOC RED-S consensus (Mountjoy et al. 2023),
  * Garthe et al. 2011 (rate of weight loss in athletes), Mifflin-St Jeor 1990, IOM DRIs.
  * Values *inside* those ranges (anchors, shares, factors) are design choices, tuned later.
  */
