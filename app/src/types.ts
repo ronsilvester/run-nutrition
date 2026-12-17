@@ -185,6 +185,7 @@ export interface Settings {
   lastSyncDate?: string
   lastSyncAt?: number
   lastError?: string
+  /** Old versions queued weigh-ins for Garmin; cleared on the next sync. */
   pendingWeights?: { date: string; kg: number }[]
 }
 

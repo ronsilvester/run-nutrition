@@ -5,7 +5,7 @@ import { CONFIG } from '../engine/config'
 import { trendSeries } from '../engine/trend'
 import { PotList } from '../components/Recipe'
 import { exportBackup, importBackup } from '../lib/backup'
-import { clean, getSettings, isConfigured, queueWeight, saveSettings, syncGarmin, useSyncState } from '../lib/garmin'
+import { clean, getSettings, isConfigured, saveSettings, syncGarmin, useSyncState } from '../lib/garmin'
 import { parse, today } from '../lib/dates'
 import { ACTIVITY_LABELS } from '../lib/labels'
 import type { Profile as P } from '../types'
@@ -16,7 +16,6 @@ const DEFAULT: P = { id: 'me', sex: 'female', birthDate: '', heightCm: 165, acti
 export async function saveWeight(kg: number, date = today()) {
   const existing = await db.weights.where('date').equals(date).first()
   await db.weights.put({ ...(existing ?? {}), date, kg })
-  await queueWeight(date, kg) // and to Garmin, so the watch uses the current weight
 }
 
 export function ProfileForm({ initial, onSave, saveLabel, withWeight }: {
@@ -126,7 +125,7 @@ export function WeightSheet({ onClose }: { onClose: () => void }) {
         <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></label>
       {last && <p className="note">מגמה: <b>{last.trend} ק"ג</b> · שקילה אחרונה {last.kg} ({parse(last.date).getDate()}/{parse(last.date).getMonth() + 1})</p>}
       <WeightChart series={series} />
-      <p className="muted small">כדאי להישקל בבוקר, אחרי שירותים ולפני אוכל. היעדים משתמשים במגמה המוחלקת ולא בשקילה בודדת, ושינוי נכנס לתוקף מהיעד של מחר. המשקל נשלח גם לגרמין.</p>
+      <p className="muted small">כדאי להישקל בבוקר, אחרי שירותים ולפני אוכל. היעדים משתמשים במגמה המוחלקת ולא בשקילה בודדת, ושינוי נכנס לתוקף מהיעד של מחר.</p>
       {weights.length > 0 && (
         <details>
           <summary>כל השקילות</summary>
@@ -188,7 +187,6 @@ function GarminCard() {
       {connected && !form ? (
         <>
           <p>{sync.running ? 'מסנכרנת…' : settings?.lastError ? `⚠️ ${settings.lastError}` : settings?.lastSyncAt ? `✓ מחובר · סנכרון אחרון ${new Date(settings.lastSyncAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })}` : 'מחובר'}</p>
-          {!!settings?.pendingWeights?.length && <p className="muted small">{settings.pendingWeights.length} שקילות ממתינות לשליחה לגרמין</p>}
           <div className="row">
             <button className="btn" disabled={sync.running} onClick={() => syncGarmin()}>סנכרון עכשיו</button>
             <button className="btn ghost" onClick={() => setForm({ serverUrl: settings!.serverUrl, appSecret: settings!.appSecret, tokens: '' })}>עריכה / טוקן חדש</button>

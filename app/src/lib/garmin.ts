@@ -89,9 +89,8 @@ export function syncGarmin(): Promise<void> {
         if (end < to) await db.settings.update('garmin', { lastSyncDate: end })
         from = addDays(end, 1)
       }
-      // A weigh-in Garmin refuses stays pending for the next sync; it must not fail the data sync.
-      await pushPendingWeights().catch(() => {})
-      await db.settings.update('garmin', { lastSyncDate: to, lastSyncAt: Date.now(), lastError: undefined })
+      // Weigh-ins are no longer sent to Garmin: drop any left queued from older versions.
+      await db.settings.update('garmin', { lastSyncDate: to, lastSyncAt: Date.now(), lastError: undefined, pendingWeights: undefined })
       set({ running: false })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -109,25 +108,6 @@ let first: Promise<void> | null = null
 export function firstSync(): Promise<void> {
   first ??= Promise.race([syncGarmin(), new Promise<void>((r) => setTimeout(r, FIRST_SYNC_WAIT_MS))])
   return first
-}
-
-/** Weigh-ins go to Garmin too, so the watch computes calories with the current weight. Queued if offline. */
-export async function queueWeight(date: string, kg: number) {
-  const s = await getSettings()
-  if (!s) return
-  const pending = (s.pendingWeights ?? []).filter((w) => w.date !== date)
-  await db.settings.update('garmin', { pendingWeights: [...pending, { date, kg }] })
-  if (isConfigured(s)) pushPendingWeights().catch(() => {})
-}
-
-async function pushPendingWeights() {
-  const s = await getSettings()
-  if (!isConfigured(s) || !s!.pendingWeights?.length) return
-  for (const w of s!.pendingWeights) {
-    await call('/weight', w)
-    const now = await getSettings()
-    await db.settings.update('garmin', { pendingWeights: (now?.pendingWeights ?? []).filter((x) => x.date !== w.date) })
-  }
 }
 
 export async function saveSettings(patch: Pick<Settings, 'serverUrl' | 'appSecret' | 'tokens'>) {
