@@ -32,6 +32,28 @@ export interface Product {
   lastUsed?: number
   /** Times logged – most used first. */
   uses?: number
+  /**
+   * Values were entered per unit (an egg, a pita). When grams is unknown the unit counts as a virtual 100 g,
+   * so per100 holds the per-unit values and units = [{ name, grams: 100 }]; grams are then hidden.
+   */
+  perUnit?: { name: string; grams?: number }
+  /** A cooked pot / recipe: per100 and units are computed from these ingredients. */
+  recipe?: Recipe
+}
+
+export interface Recipe {
+  items: TemplateItem[]
+  portions: number
+  /** Weight of the cooked food, as weighed (with the pot if potId is set). */
+  weighedGrams?: number
+  potId?: number
+}
+
+/** A pot or container whose empty weight is subtracted when weighing cooked food. */
+export interface Pot {
+  id?: number
+  name: string
+  grams: number
 }
 
 export type MealSlot = 'breakfast' | 'snack' | 'lunch' | 'preWorkout' | 'postWorkout' | 'dinner'
@@ -48,6 +70,8 @@ export interface FoodEntry {
   unitLabel: string
   /** Snapshot, so editing a product never changes history. */
   per100: Nutrients
+  /** Logged by unit only, grams are virtual (see Product.perUnit). */
+  unitOnly?: boolean
   createdAt: number
 }
 

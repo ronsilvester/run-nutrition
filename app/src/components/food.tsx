@@ -8,6 +8,7 @@ import type { FoodEntry, MealTemplate, Product, TemplateItem } from '../types'
 import { ProductEditor } from './ProductEditor'
 import { ProductFinder } from './ProductFinder'
 import { Sheet } from './ui'
+import { unitOnly } from '../lib/recipe'
 
 function MacroLine({ t }: { t: ReturnType<typeof scale> }) {
   return (
@@ -31,6 +32,7 @@ export function QuantityPicker({ product, initial, onClose, onConfirm, onDelete,
   const [qty, setQty] = useState<number | undefined>(initial?.qty ?? (defUnit === GRAM_UNIT ? 100 : 1))
   const grams = gramsFor(product, qty ?? 0, unitLabel)
   const step = unitLabel === GRAM_UNIT ? 10 : 0.5
+  const noGrams = unitOnly(product)
 
   return (
     <Sheet title={product.name} onClose={onClose}
@@ -39,10 +41,10 @@ export function QuantityPicker({ product, initial, onClose, onConfirm, onDelete,
         <button className="btn primary grow" disabled={!qty} onClick={() => onConfirm({ qty: qty!, unitLabel, grams })}>{confirmLabel}</button>
       </>}>
       <div className="chips">
-        {[...product.units.map((u) => u.name), GRAM_UNIT].map((u) => (
+        {[...product.units.map((u) => u.name), ...(noGrams ? [] : [GRAM_UNIT])].map((u) => (
           <button key={u} className={u === unitLabel ? 'chip on' : 'chip'}
             onClick={() => { setUnit(u); if (u === GRAM_UNIT) setQty(Math.round(grams) || 100); else if (unitLabel === GRAM_UNIT) setQty(1) }}>
-            {u}{u !== GRAM_UNIT && ` (${product.units.find((x) => x.name === u)?.grams} ג')`}
+            {u}{u !== GRAM_UNIT && !noGrams && ` (${fmt(product.units.find((x) => x.name === u)?.grams ?? 0)} ג')`}
           </button>
         ))}
       </div>
@@ -51,7 +53,7 @@ export function QuantityPicker({ product, initial, onClose, onConfirm, onDelete,
         <input type="number" inputMode="decimal" value={qty ?? ''} onChange={(e) => setQty(e.target.value ? Number(e.target.value) : undefined)} />
         <button className="btn round" onClick={() => setQty((qty ?? 0) + step)}>+</button>
       </div>
-      <p className="muted center">{unitLabel !== GRAM_UNIT && `${fmt(grams)} ג' · `}</p>
+      {unitLabel !== GRAM_UNIT && !noGrams && <p className="muted center">{fmt(grams)} ג'</p>}
       <MacroLine t={scale(product.per100, grams)} />
     </Sheet>
   )
@@ -60,6 +62,7 @@ export function QuantityPicker({ product, initial, onClose, onConfirm, onDelete,
 export async function logProduct(date: string, product: Product, qty: number, unitLabel: string, grams: number) {
   await db.food.add({
     date, productId: product.id, name: product.name, qty, unitLabel, grams, per100: product.per100, createdAt: Date.now(),
+    ...(unitOnly(product) ? { unitOnly: true } : {}),
   })
   if (product.id != null) {
     const cur = await db.products.get(product.id)
@@ -91,7 +94,11 @@ export function EditEntry({ entry, onClose }: { entry: FoodEntry; onClose: () =>
   const product = useLiveQuery(async () => (entry.productId != null ? (await db.products.get(entry.productId)) ?? null : null), [entry.productId])
   if (product === undefined) return null
   // Product deleted since: allow grams-only edit using the snapshot.
-  const p: Product = product ?? { name: entry.name, categoryId: 0, source: 'manual', per100: entry.per100, units: [] }
+  const p: Product = product ?? {
+    name: entry.name, categoryId: 0, source: 'manual', per100: entry.per100,
+    units: entry.unitLabel !== GRAM_UNIT && entry.qty ? [{ name: entry.unitLabel, grams: entry.grams / entry.qty }] : [],
+    ...(entry.unitOnly ? { perUnit: { name: entry.unitLabel } } : {}),
+  }
   return (
     <QuantityPicker product={{ ...p, per100: entry.per100 }} initial={{ qty: entry.qty, unitLabel: entry.unitLabel }}
       confirmLabel="עדכון" onClose={onClose}

@@ -3,7 +3,7 @@ import type { MealTemplate } from '../types'
 import { db } from '../db'
 import { today } from './dates'
 
-const TABLES = ['profile', 'weights', 'categories', 'products', 'templates', 'food', 'water', 'workouts', 'targets', 'garminDaily', 'garminActivities', 'settings'] as const
+const TABLES = ['profile', 'weights', 'categories', 'products', 'templates', 'food', 'water', 'workouts', 'targets', 'garminDaily', 'garminActivities', 'settings', 'pots'] as const
 
 export async function exportBackup(): Promise<void> {
   const data: Record<string, unknown[]> = {}
@@ -30,6 +30,7 @@ export async function importBackup(file: File): Promise<void> {
   const keep = await db.settings.get('garmin') // backups carry no secrets: keep the ones already on this phone
   await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
     for (const t of TABLES) {
+      if (!(t in json.data)) continue // older backups have no pots: keep the current ones
       await db.table(t).clear()
       let rows = json.data[t]
       // Older backups: recurring meals had a slot instead of a category.

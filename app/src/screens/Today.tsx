@@ -8,8 +8,8 @@ import { WORKOUT_LABEL } from '../lib/labels'
 import { fmt, scale, sum } from '../lib/nutrition'
 import { ensureTargets } from '../lib/targets'
 import { firstSync, getSettings, isConfigured, syncGarmin, useSyncState } from '../lib/garmin'
-import type { DailyTargets, FoodEntry, MealTemplate, Recommendation, Workout } from '../types'
-import { AddFood, EditEntry, TemplateQuickEdit } from '../components/food'
+import type { DailyTargets, FoodEntry, MealTemplate, Product, Recommendation, Workout } from '../types'
+import { AddFood, EditEntry, QuantityPicker, TemplateQuickEdit, logProduct } from '../components/food'
 import { ironTip, lowEaRecommendation, preSleepProtein, recovery } from '../engine/advice'
 import { energyAvailability } from '../lib/ea'
 import { Bar, Ring } from '../components/ui'
@@ -25,6 +25,7 @@ export function Today() {
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<FoodEntry | null>(null)
   const [quick, setQuick] = useState<MealTemplate | null>(null)
+  const [pot, setPot] = useState<Product | null>(null)
   const [editWorkout, setEditWorkout] = useState<Workout | null>(null)
   const [sheet, setSheet] = useState<'settings' | 'weight' | 'week' | null>(null)
   const [preview, setPreview] = useState<DailyTargets | null>(null)
@@ -34,7 +35,11 @@ export function Today() {
   const weights = useLiveQuery(() => db.weights.count(), [])
   const entries = useLiveQuery(() => db.food.where('date').equals(date).sortBy('createdAt'), [date]) ?? []
   const water = useLiveQuery(() => db.water.where('date').equals(date).toArray(), [date]) ?? []
-  const templates = useLiveQuery(async () => (await db.templates.toArray()).sort((a, b) => (b.uses ?? 0) - (a.uses ?? 0)), []) ?? []
+  // Recurring meals and pots, most used first.
+  const quickItems = useLiveQuery(async () => [
+    ...(await db.templates.toArray()).map((t) => ({ key: `t${t.id}`, name: t.name, uses: t.uses ?? 0, template: t as MealTemplate, pot: undefined as Product | undefined })),
+    ...(await db.products.filter((p) => !!p.recipe).toArray()).map((p) => ({ key: `p${p.id}`, name: p.name, uses: p.uses ?? 0, template: undefined, pot: p })),
+  ].sort((a, b) => b.uses - a.uses), []) ?? []
   const ea = useLiveQuery(() => energyAvailability(date), [date])
 
   const isFuture = date > today()
@@ -146,9 +151,9 @@ export function Today() {
           <h3>מה אכלתי{entries.length > 0 && <span className="muted small"> · {fmt(eaten.kcal)} קק"ל · {fmt(eaten.protein)} ג' חלבון</span>}</h3>
           <button className="btn primary sm" onClick={() => setAdding(true)}>+ הוספה</button>
         </div>
-        {templates.length > 0 && (
-          <div className="quick" aria-label="ארוחות קבועות">
-            {templates.map((t) => <button key={t.id} className="quick-btn" onClick={() => setQuick(t)}>{t.name}</button>)}
+        {quickItems.length > 0 && (
+          <div className="quick" aria-label="ארוחות קבועות וסירים">
+            {quickItems.map((q) => <button key={q.key} className="quick-btn" onClick={() => q.template ? setQuick(q.template) : setPot(q.pot!)}>{q.pot ? '🍲 ' : ''}{q.name}</button>)}
           </div>
         )}
         {entries.length > 0 ? (
@@ -168,6 +173,8 @@ export function Today() {
       {adding && <AddFood date={date} onClose={() => setAdding(false)} />}
       {editing && <EditEntry entry={editing} onClose={() => setEditing(null)} />}
       {quick && <TemplateQuickEdit template={quick} date={date} onClose={() => setQuick(null)} />}
+      {pot && <QuantityPicker product={pot} onClose={() => setPot(null)}
+        onConfirm={async ({ qty, unitLabel, grams }) => { await logProduct(date, pot, qty, unitLabel, grams); setPot(null) }} />}
       {sheet === 'settings' && <SettingsSheet onClose={() => setSheet(null)} />}
       {sheet === 'weight' && <WeightSheet onClose={() => setSheet(null)} />}
       {sheet === 'week' && <WeekSheet date={date} onClose={() => setSheet(null)} />}

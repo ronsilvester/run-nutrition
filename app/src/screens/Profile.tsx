@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { CONFIG } from '../engine/config'
 import { trendSeries } from '../engine/trend'
+import { PotList } from '../components/Recipe'
 import { exportBackup, importBackup } from '../lib/backup'
 import { clean, getSettings, isConfigured, queueWeight, saveSettings, syncGarmin, useSyncState } from '../lib/garmin'
 import { parse, today } from '../lib/dates'
@@ -78,6 +79,12 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       </section>
 
       <GarminCard />
+
+      <section>
+        <h3>כלים לשקילה</h3>
+        <p className="muted small">שוקלים כל סיר או קופסה ריקים פעם אחת. כשרושמים סיר, האפליקציה מורידה את משקל הכלי.</p>
+        <PotList />
+      </section>
 
       <section>
         <h3>גיבוי</h3>

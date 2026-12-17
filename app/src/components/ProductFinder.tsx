@@ -6,6 +6,7 @@ import { emptyNutrients } from '../lib/nutrition'
 import type { Product } from '../types'
 import { BarcodeScanner } from './BarcodeScanner'
 import { Segmented } from './ui'
+import { toPerUnit, unitOnly } from '../lib/recipe'
 import { isHighProtein, isPreWorkout, kcalMismatch } from '../lib/tags'
 
 type Mode = 'saved' | 'search' | 'scan' | 'manual'
@@ -40,6 +41,7 @@ export function SavedList({ onPick, action }: { onPick: (p: Product) => void; ac
   const products = useLiveQuery(() => db.products.toArray(), []) ?? []
   const [cat, setCat] = useState<number | 'top'>('top')
   const [q, setQ] = useState('')
+  const alcoholId = categories.find((c) => c.name === ALCOHOL_CATEGORY)?.id
 
   const list = useMemo(() => {
     let l = products
@@ -71,10 +73,10 @@ export function SavedList({ onPick, action }: { onPick: (p: Product) => void; ac
               <span>
                 <strong>{p.name}</strong>
                 {p.brand && <span className="muted"> · {p.brand}</span>}
-                <ProductTags n={p.per100} />
+                <ProductTags p={p} alcohol={p.categoryId === alcoholId} />
               </span>
               <span className="muted small">
-                {p.units[0] ? `${p.units[0].name} ${p.units[0].grams} ג'` : `${Math.round(p.per100.kcal)} קק"ל ל-100 ג'`}
+                {productHint(p)}
               </span>
             </button>
           </li>
@@ -145,11 +147,22 @@ function Scan({ onPickSaved, onDraft }: { onPickSaved: (p: Product) => void; onD
   return status ? <p className="muted empty">{status}</p> : <BarcodeScanner onCode={onCode} />
 }
 
-export function ProductTags({ n }: { n: Product['per100'] }) {
+export const ALCOHOL_CATEGORY = 'אלכוהול'
+
+export function ProductTags({ p, alcohol }: { p: Pick<Product, 'per100' | 'perUnit'>; alcohol?: boolean }) {
+  const n = p.per100
   const tags: [string, string][] = []
-  if (isHighProtein(n)) tags.push(['tag-protein', 'עשיר בחלבון'])
+  const partial = unitOnly(p)
+  if (isHighProtein(n, !partial)) tags.push(['tag-protein', partial ? 'עשיר בחלבון*' : 'עשיר בחלבון'])
   if (isPreWorkout(n)) tags.push(['tag-pre', 'לפני אימון'])
-  if (kcalMismatch(n)) tags.push(['tag-warn', '⚠ לבדוק ערכים'])
+  if (!alcohol && kcalMismatch(n)) tags.push(['tag-warn', '⚠ לבדוק ערכים'])
   if (!tags.length) return null
   return <span className="tags">{tags.map(([c, l]) => <span key={c} className={`tag ${c}`}>{l}</span>)}</span>
+}
+
+/** Short line under a saved product: pot portions, kcal per unit, or the first unit. */
+function productHint(p: Product): string {
+  if (p.recipe) return `סיר · ${p.recipe.portions} מנות`
+  if (p.perUnit) return `${Math.round(toPerUnit(p).kcal)} קק"ל ל${p.perUnit.name}`
+  return p.units[0] ? `${p.units[0].name} ${p.units[0].grams} ג'` : `${Math.round(p.per100.kcal)} קק"ל ל-100 ג'`
 }

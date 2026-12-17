@@ -269,3 +269,8 @@ textarea.token { font-family: ui-monospace, monospace; font-size: 0.75rem; }
 .list-item.is-today { background: var(--chip); border-radius: 10px; padding-inline: 8px; }
 .load-box { background: var(--chip); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
 .icon-btn:disabled { opacity: 0.3; }
+
+/* Pot / recipe summary */
+.recipe-sum { background: var(--chip); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.recipe-sum p { margin: 4px 0; }
+.chip.on .muted { color: inherit; opacity: .85; }

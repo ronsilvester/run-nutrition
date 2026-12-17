@@ -4,8 +4,9 @@ import type { Nutrients } from '../types'
  * High in protein: ≥20% of energy from protein (EU Reg. 1924/2006 "high protein" claim) and ≥3 g per 100 g,
  * so watery vegetables don't qualify. Protein raises satiety and protects lean mass in a deficit (Leidy 2015; ISSN 2017).
  */
-export function isHighProtein(n: Nutrients): boolean {
-  return n.kcal > 0 && n.protein >= 3 && (4 * n.protein) / n.kcal >= 0.2
+export function isHighProtein(n: Nutrients, gramsKnown = true): boolean {
+  // Without a unit weight only the energy share can be checked (shown as a partial tag).
+  return n.kcal > 0 && (!gramsKnown || n.protein >= 3) && (4 * n.protein) / n.kcal >= 0.2
 }
 
 /**
@@ -20,6 +21,7 @@ export function isPreWorkout(n: Nutrients): boolean {
 /**
  * Atwater check: 4·protein + 4·carbs + 9·fat + 2·fibre should be close to the stated kcal.
  * A big gap usually means a data-entry error (common in crowd-sourced Open Food Facts data).
+ * Not used for alcoholic drinks: alcohol adds ~7 kcal/g that the label's macros don't show.
  */
 export function kcalMismatch(n: Nutrients): { estimated: number } | null {
   const est = 4 * n.protein + 4 * n.carbs + 9 * n.fat + 2 * (n.fiber ?? 0)
