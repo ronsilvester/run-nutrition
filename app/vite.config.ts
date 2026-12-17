@@ -13,8 +13,8 @@ export default defineConfig(({ mode }) => ({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'דלק – תזונה ואימונים',
-        short_name: 'דלק',
+        name: 'Splits – תזונה ואימונים',
+        short_name: 'Splits',
         lang: 'he',
         dir: 'rtl',
         display: 'standalone',
