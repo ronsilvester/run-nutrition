@@ -7,7 +7,7 @@ import type { ProductDraft } from '../lib/off'
 import type { FoodEntry, MealTemplate, Product, TemplateItem } from '../types'
 import { ProductEditor } from './ProductEditor'
 import { ProductFinder } from './ProductFinder'
-import { Sheet } from './ui'
+import { Segmented, Sheet } from './ui'
 import { unitOnly } from '../lib/recipe'
 
 function MacroLine({ t }: { t: ReturnType<typeof scale> }) {
@@ -59,8 +59,12 @@ export function QuantityPicker({ product, initial, onClose, onConfirm, onDelete,
   )
 }
 
-export async function logProduct(date: string, product: Product, qty: number, unitLabel: string, grams: number) {
+export interface MealTag { mealId: string; mealName: string }
+export const newMeal = (name: string): MealTag => ({ mealId: crypto.randomUUID(), mealName: name.trim() || 'ארוחה' })
+
+export async function logProduct(date: string, product: Product, qty: number, unitLabel: string, grams: number, meal?: MealTag) {
   await db.food.add({
+    ...meal,
     date, productId: product.id, name: product.name, qty, unitLabel, grams, per100: product.per100, createdAt: Date.now(),
     ...(unitOnly(product) ? { unitOnly: true } : {}),
   })
@@ -74,6 +78,9 @@ export async function logProduct(date: string, product: Product, qty: number, un
 export function AddFood({ date, onClose }: { date: string; onClose: () => void }) {
   const [draft, setDraft] = useState<ProductDraft | null>(null)
   const [picked, setPicked] = useState<Product | null>(null)
+  const [mode, setMode] = useState<'single' | 'meal'>('single')
+
+  if (mode === 'meal') return <MealBuilder date={date} onClose={onClose} onSingle={() => setMode('single')} />
 
   if (picked) {
     return (
@@ -84,6 +91,7 @@ export function AddFood({ date, onClose }: { date: string; onClose: () => void }
   if (draft) return <ProductEditor initial={draft} onClose={() => setDraft(null)} onSaved={setPicked} />
   return (
     <Sheet title="הוספת אוכל" onClose={onClose}>
+      <Segmented value={mode} onChange={setMode} options={[['single', 'פריט בודד'], ['meal', 'ארוחה (כמה פריטים)']]} />
       <ProductFinder onPickSaved={setPicked} onNewDraft={setDraft} />
     </Sheet>
   )
@@ -122,8 +130,9 @@ export function TemplateQuickEdit({ template, date, onClose }: { template: MealT
   }))
 
   async function confirm() {
+    const meal = newMeal(template.name)
     for (const { it, p } of rows) {
-      if (it.qty > 0) await logProduct(date, p!, it.qty, it.unitLabel, gramsFor(p!, it.qty, it.unitLabel))
+      if (it.qty > 0) await logProduct(date, p!, it.qty, it.unitLabel, gramsFor(p!, it.qty, it.unitLabel), meal)
     }
     if (template.id != null) await db.templates.update(template.id, { uses: (template.uses ?? 0) + 1 })
     onClose()
@@ -198,7 +207,7 @@ export function TemplateEditor({ initial, onClose }: { initial: MealTemplate; on
 }
 
 /** Pick a starting category or type a new one. */
-function CategoryField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function CategoryField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const used = useLiveQuery(async () => (await db.templates.toArray()).map((t) => t.category), []) ?? []
   const all = [...new Set([...MEAL_CATEGORIES, ...used.filter(Boolean)])]
   return (
@@ -209,5 +218,82 @@ function CategoryField({ value, onChange }: { value: string; onChange: (v: strin
       </div>
       <input placeholder="או קטגוריה חדשה" value={all.includes(value) ? '' : value} onChange={(e) => onChange(e.target.value)} />
     </div>
+  )
+}
+
+/** Several items in one go: build a basket, log it as one meal, optionally keep it as a recurring meal. */
+function MealBuilder({ date, onClose, onSingle }: { date: string; onClose: () => void; onSingle: () => void }) {
+  const [name, setName] = useState('')
+  const [items, setItems] = useState<{ product: Product; qty: number; unitLabel: string; grams: number }[]>([])
+  const [picked, setPicked] = useState<{ product: Product; index?: number } | null>(null)
+  const [draft, setDraft] = useState<ProductDraft | null>(null)
+  const [finding, setFinding] = useState(true)
+  const [keep, setKeep] = useState(false)
+  const [category, setCategory] = useState('בוקר')
+  const [saving, setSaving] = useState(false)
+  const total = sum(items.map((i) => ({ per100: i.product.per100, grams: i.grams })))
+
+  if (picked) {
+    const cur = picked.index != null ? items[picked.index] : undefined
+    return <QuantityPicker product={picked.product} initial={cur && { qty: cur.qty, unitLabel: cur.unitLabel }}
+      confirmLabel={cur ? 'עדכון' : 'לסל'} onClose={() => setPicked(null)}
+      onDelete={cur ? () => { setItems(items.filter((_, j) => j !== picked.index)); setPicked(null) } : undefined}
+      onConfirm={(v) => {
+        const row = { product: picked.product, ...v }
+        setItems(picked.index != null ? items.map((x, j) => (j === picked.index ? row : x)) : [...items, row])
+        setPicked(null); setFinding(false)
+      }} />
+  }
+  if (draft) return <ProductEditor initial={draft} onClose={() => setDraft(null)} onSaved={(product) => setPicked({ product })} />
+
+  async function log() {
+    if (!items.length || saving) return
+    setSaving(true)
+    const meal = newMeal(name)
+    for (const i of items) await logProduct(date, i.product, i.qty, i.unitLabel, i.grams, meal)
+    if (keep) {
+      await db.templates.add({
+        name: meal.mealName, category: category.trim() || 'אחר', uses: 1,
+        items: items.map((i) => ({ productId: i.product.id!, qty: i.qty, unitLabel: i.unitLabel, grams: i.grams })),
+      })
+    }
+    onClose()
+  }
+
+  return (
+    <Sheet title="ארוחה" onClose={onClose}
+      footer={<button className="btn primary grow" disabled={!items.length || saving || (keep && !name.trim())} onClick={log}>
+        {items.length ? `הוספה ליומן · ${items.length} פריטים · ${fmt(total.kcal)} קק"ל` : 'הוספה ליומן'}
+      </button>}>
+      <Segmented value={'meal' as 'single' | 'meal'} onChange={(m) => m === 'single' && onSingle()} options={[['single', 'פריט בודד'], ['meal', 'ארוחה (כמה פריטים)']]} />
+      <label className="field"><span>שם הארוחה (לא חובה)</span>
+        <input value={name} placeholder="למשל: ארוחת בוקר" onChange={(e) => setName(e.target.value)} />
+      </label>
+      {items.length > 0 && (
+        <section className="basket" aria-label="הפריטים בארוחה">
+          <ul className="list">
+            {items.map((i, j) => (
+              <li key={j}>
+                <button className="list-item" onClick={() => setPicked({ product: i.product, index: j })}>
+                  <span>{i.product.name} <span className="muted small">· {i.qty} {i.unitLabel}</span></span>
+                  <span className="muted small">{fmt(scale(i.product.per100, i.grams).kcal)} קק"ל</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <MacroLine t={total} />
+        </section>
+      )}
+      {finding || !items.length
+        ? <ProductFinder onPickSaved={(product) => setPicked({ product })} onNewDraft={setDraft} />
+        : <button className="btn wide" onClick={() => setFinding(true)}>+ עוד פריט</button>}
+      {items.length > 0 && (
+        <div className="keep">
+          <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> לשמור גם כארוחה קבועה</label>
+          {keep && !name.trim() && <p className="muted small">כדי לשמור, צריך לתת לארוחה שם.</p>}
+          {keep && <CategoryField value={category} onChange={setCategory} />}
+        </div>
+      )}
+    </Sheet>
   )
 }

@@ -9,6 +9,7 @@ import { fmt, scale, sum } from '../lib/nutrition'
 import { ensureTargets } from '../lib/targets'
 import { firstSync, getSettings, isConfigured, syncGarmin, useSyncState } from '../lib/garmin'
 import type { DailyTargets, FoodEntry, MealTemplate, Product, Recommendation, Workout } from '../types'
+import { groupMeals } from '../lib/meals'
 import { AddFood, EditEntry, QuantityPicker, TemplateQuickEdit, logProduct } from '../components/food'
 import { ironTip, lowEaRecommendation, preSleepProtein, recovery } from '../engine/advice'
 import { energyAvailability } from '../lib/ea'
@@ -158,12 +159,22 @@ export function Today() {
         )}
         {entries.length > 0 ? (
           <ul className="list">
-            {entries.map((e) => (
-              <li key={e.id}>
-                <button className="list-item" onClick={() => setEditing(e)}>
-                  <span>{e.name} <span className="muted small">· {e.qty} {e.unitLabel}</span></span>
-                  <span className="muted small">{fmt(scale(e.per100, e.grams).kcal)} קק"ל</span>
-                </button>
+            {groupMeals(entries).map((g) => g.length === 1 && !g[0].mealId ? (
+              <li key={g[0].id}><EntryRow e={g[0]} onEdit={setEditing} /></li>
+            ) : (
+              <li key={g[0].mealId}>
+                <details className="meal-row">
+                  <summary>
+                    <span><strong>{g[0].mealName ?? 'ארוחה'}</strong> <span className="muted small">· {g.length} פריטים</span></span>
+                    <span className="muted small">{fmt(sum(g).kcal)} קק"ל · {fmt(sum(g).protein)} ג' חלבון</span>
+                  </summary>
+                  <ul className="list">
+                    {g.map((e) => <li key={e.id}><EntryRow e={e} onEdit={setEditing} /></li>)}
+                  </ul>
+                  <button className="btn danger sm" onClick={async () => {
+                    if (confirm(`למחוק את כל "${g[0].mealName ?? 'ארוחה'}" מהיומן?`)) await db.food.bulkDelete(g.map((e) => e.id!))
+                  }}>מחיקת הארוחה</button>
+                </details>
               </li>
             ))}
           </ul>
@@ -299,4 +310,13 @@ export function summary(w: Workout): string {
   const dur = a.durationMin ?? w.durationMin
   return [iv, dist != null ? `${fmt(dist, 2)} ק"מ` : distanceKm ? `~${fmt(distanceKm, 1)} ק"מ` : '', dur != null ? `${dur} דק'` : durationMin ? `~${fmt(durationMin)} דק'` : '']
     .filter(Boolean).join(' · ')
+}
+
+function EntryRow({ e, onEdit }: { e: FoodEntry; onEdit: (e: FoodEntry) => void }) {
+  return (
+    <button className="list-item" onClick={() => onEdit(e)}>
+      <span>{e.name} <span className="muted small">· {e.qty} {e.unitLabel}</span></span>
+      <span className="muted small">{fmt(scale(e.per100, e.grams).kcal)} קק"ל</span>
+    </button>
+  )
 }

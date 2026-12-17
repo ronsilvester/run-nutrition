@@ -72,6 +72,9 @@ export interface FoodEntry {
   per100: Nutrients
   /** Logged by unit only, grams are virtual (see Product.perUnit). */
   unitOnly?: boolean
+  /** Items logged together as one meal share a mealId and show as one expandable row. */
+  mealId?: string
+  mealName?: string
   createdAt: number
 }
 
