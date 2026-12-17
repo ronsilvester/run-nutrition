@@ -3,12 +3,12 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, recipeCategoryId } from '../db'
 import type { ProductDraft } from '../lib/off'
 import { fmt, gramsFor } from '../lib/nutrition'
-import { netWeight, recipeNutrition } from '../lib/recipe'
+import { estimateCookedGrams, netWeight, recipeNutrition } from '../lib/recipe'
 import type { Pot, Product, Recipe } from '../types'
 import { QuantityPicker } from './food'
 import { ProductEditor } from './ProductEditor'
 import { ProductFinder } from './ProductFinder'
-import { NumField, Sheet, Stepper } from './ui'
+import { NumField, Segmented, Sheet, Stepper } from './ui'
 
 /** Saved pots/containers: weigh each empty once, the app subtracts it from the cooked weight. */
 export function PotList({ onAdded }: { onAdded?: (id: number) => void }) {
@@ -43,6 +43,7 @@ export function PotList({ onAdded }: { onAdded?: (id: number) => void }) {
 }
 
 const EMPTY: Recipe = { items: [], portions: 4 }
+type WeightMode = 'weighed' | 'estimate' | 'none'
 
 /** Build or edit a pot: ingredients, portions and (optionally) the cooked weight. Saved as a product. */
 export function RecipeEditor({ initial, onClose }: { initial?: Product; onClose: () => void }) {
@@ -57,9 +58,16 @@ export function RecipeEditor({ initial, onClose }: { initial?: Product; onClose:
   const pots = useLiveQuery(() => db.pots.toArray(), []) ?? []
 
   const pot: Pot | undefined = pots.find((p) => p.id === r.potId)
-  const net = netWeight(r.weighedGrams, pot?.grams)
-  const tooLight = !!r.weighedGrams && !net
-  const ingredients = r.items.flatMap((it, i) => (products[i] ? [{ per100: products[i]!.per100, grams: gramsFor(products[i]!, it.qty, it.unitLabel) }] : []))
+  const mode: WeightMode = r.estimated ? 'estimate' : r.weighedGrams ? 'weighed' : 'none'
+  const net = r.estimated ? netWeight(r.weighedGrams) : netWeight(r.weighedGrams, pot?.grams, r.eatenBeforeGrams)
+  const tooLight = mode === 'weighed' && !!r.weighedGrams && !net
+  const ingredients = r.items.flatMap((it, i) => (products[i] ? [{ name: products[i]!.name, per100: products[i]!.per100, grams: gramsFor(products[i]!, it.qty, it.unitLabel) }] : []))
+  const estimate = estimateCookedGrams(ingredients)
+  function setMode(m: WeightMode) {
+    if (m === 'none') setR({ ...r, weighedGrams: undefined, estimated: undefined, potId: undefined, eatenBeforeGrams: undefined })
+    else if (m === 'estimate') setR({ ...r, weighedGrams: estimate.grams || undefined, estimated: true, potId: undefined, eatenBeforeGrams: undefined })
+    else setR({ ...r, weighedGrams: undefined, estimated: undefined })
+  }
   const result = recipeNutrition(ingredients, r.portions, net)
   const portion = { kcal: result.total.kcal / r.portions, protein: result.total.protein / r.portions }
 
@@ -114,22 +122,37 @@ export function RecipeEditor({ initial, onClose }: { initial?: Product; onClose:
       <h3>חלוקה</h3>
       <Stepper label="מספר מנות" value={r.portions} min={1} max={30} step={1} onChange={(portions) => setR({ ...r, portions })} />
 
-      <h3>שקילה אחרי בישול (לא חובה)</h3>
-      <p className="muted small">בבישול המשקל משתנה (אורז סופג מים, בשר מאבד נוזלים), ולכן רק שקילה של האוכל המוכן מאפשרת לרשום לפי גרמים.</p>
-      <NumField label="משקל על המשקל" suffix="ג'" value={r.weighedGrams} onChange={(weighedGrams) => setR({ ...r, weighedGrams })} />
-      <div className="field">
-        <span>נשקל בתוך</span>
-        <div className="chips">
-          <button type="button" className={r.potId == null ? 'chip on' : 'chip'} onClick={() => setR({ ...r, potId: undefined })}>בלי כלי (נטו)</button>
-          {pots.map((p) => (
-            <button key={p.id} type="button" className={r.potId === p.id ? 'chip on' : 'chip'} onClick={() => setR({ ...r, potId: p.id })}>
-              {p.name} <span className="muted">({fmt(p.grams)})</span>
-            </button>
-          ))}
-          <button type="button" className="chip" onClick={() => setNewPot(!newPot)}>+ כלי חדש</button>
+      <h3>משקל האוכל המוכן</h3>
+      <p className="muted small">בבישול המשקל משתנה (פסטה ואורז סופגים מים, בשר מאבד נוזלים). עם משקל אפשר לרשום גם בגרמים, לא רק במנות.</p>
+      <Segmented value={mode} onChange={setMode} options={[['weighed', 'שקלתי'], ['estimate', 'הערכה'], ['none', 'רק מנות']]} />
+      {mode === 'weighed' && <>
+        <NumField label="משקל על המשקל" suffix="ג'" value={r.weighedGrams} onChange={(weighedGrams) => setR({ ...r, weighedGrams })} />
+        <div className="field">
+          <span>נשקל בתוך</span>
+          <div className="chips">
+            <button type="button" className={r.potId == null ? 'chip on' : 'chip'} onClick={() => setR({ ...r, potId: undefined })}>בלי כלי (נטו)</button>
+            {pots.map((p) => (
+              <button key={p.id} type="button" className={r.potId === p.id ? 'chip on' : 'chip'} onClick={() => setR({ ...r, potId: p.id })}>
+                {p.name} <span className="muted">({fmt(p.grams)})</span>
+              </button>
+            ))}
+            <button type="button" className="chip" onClick={() => setNewPot(!newPot)}>+ כלי חדש</button>
+          </div>
         </div>
-      </div>
-      {newPot && <PotList onAdded={(potId) => { setR({ ...r, potId }); setNewPot(false) }} />}
+        {newPot && <PotList onAdded={(potId) => { setR({ ...r, potId }); setNewPot(false) }} />}
+        <NumField label="כבר נאכל לפני השקילה (הערכה)" suffix="ג'" value={r.eatenBeforeGrams} onChange={(eatenBeforeGrams) => setR({ ...r, eatenBeforeGrams })} />
+        <p className="muted small">צלחת פסטה או אורז רגילה: בערך 250–350 ג'. כף גדושה: בערך 25 ג'.</p>
+      </>}
+      {mode === 'estimate' && <>
+        <NumField label="משקל משוער של כל הסיר" suffix="ג'" value={r.weighedGrams} onChange={(weighedGrams) => setR({ ...r, weighedGrams })} />
+        <p className="muted small">
+          {estimate.grains
+            ? <>לפי המרכיבים: בערך <bdi dir="ltr">{fmt(estimate.grams)}</bdi> ג'. פסטה יבשה ×2.3, אורז ודגנים ×2.6, קטניות יבשות ×2.4; שאר המרכיבים לפי המשקל שלהם. אפשר לתקן.</>
+            : <>סכום המרכיבים: <bdi dir="ltr">{fmt(estimate.grams)}</bdi> ג'. אם הוספת מים שנספגו או שהרבה התאדה – כדאי לתקן.</>}
+          {' '}
+          <button type="button" className="link" onClick={() => setR({ ...r, weighedGrams: estimate.grams })}>להשתמש בהערכה</button>
+        </p>
+      </>}
       {tooLight && <p className="note warn-note">⚠ המשקל קטן ממשקל הכלי הריק. כדאי לבדוק את המספר או את הכלי.</p>}
 
       {ingredients.length > 0 && (
@@ -139,7 +162,8 @@ export function RecipeEditor({ initial, onClose }: { initial?: Product; onClose:
             {net && <> · <bdi dir="ltr">{fmt(net / r.portions)}</bdi> ג'</>}</p>
           {net
             ? <p className="muted small">אוכל מוכן נטו: {fmt(net)} ג' · אפשר לרשום במנות או בגרמים.</p>
-            : <p className="muted small">בלי שקילה, הרישום יהיה במנות בלבד.</p>}
+            : <p className="muted small">בלי משקל, הרישום יהיה במנות בלבד.</p>}
+          {net && r.estimated && <p className="muted small">המשקל הוא הערכה – הערכים לגרם מקורבים.</p>}
         </div>
       )}
     </Sheet>

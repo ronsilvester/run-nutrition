@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromPerUnit, netWeight, recipeNutrition, toPerUnit, unitOnly } from './recipe'
+import { estimateCookedGrams, fromPerUnit, netWeight, recipeNutrition, toPerUnit, unitOnly } from './recipe'
 import { scale } from './nutrition'
 
 const egg = { kcal: 70, protein: 6, carbs: 0.5, fat: 5, fiber: 0, iron: 0.9, calcium: null }
@@ -43,5 +43,16 @@ describe('pot recipes', () => {
     expect(netWeight(4240, 1840)).toBe(2400)
     expect(netWeight(1000, 1840)).toBeUndefined()
     expect(netWeight(undefined, 1840)).toBeUndefined()
+  })
+})
+
+describe('cooked weight helpers', () => {
+  it('adds back what was eaten before weighing', () => {
+    expect(netWeight(1400, 500, 300)).toBe(1200)
+    expect(netWeight(400, 500, 300)).toBeUndefined()
+  })
+  it('estimates dry pasta and rice by their yield', () => {
+    expect(estimateCookedGrams([{ name: 'פסטה פנה', grams: 500 }, { name: 'רסק עגבניות', grams: 200 }])).toEqual({ grams: 1350, grains: true })
+    expect(estimateCookedGrams([{ name: 'אורז מבושל', grams: 300 }])).toEqual({ grams: 300, grains: false })
   })
 })

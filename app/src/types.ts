@@ -47,6 +47,10 @@ export interface Recipe {
   /** Weight of the cooked food, as weighed (with the pot if potId is set). */
   weighedGrams?: number
   potId?: number
+  /** Eaten before weighing (grams, estimated) – added back to get the whole pot. */
+  eatenBeforeGrams?: number
+  /** weighedGrams is an estimate (e.g. from dry pasta/rice), not a weighing. */
+  estimated?: boolean
 }
 
 /** A pot or container whose empty weight is subtracted when weighing cooked food. */

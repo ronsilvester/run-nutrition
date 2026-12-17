@@ -7,6 +7,7 @@ import type { ProductDraft } from '../lib/off'
 import type { FoodEntry, MealTemplate, Product, TemplateItem } from '../types'
 import { ProductEditor } from './ProductEditor'
 import { ProductFinder } from './ProductFinder'
+import { RecipeEditor } from './Recipe'
 import { Segmented, Sheet } from './ui'
 import { unitOnly } from '../lib/recipe'
 import { aiAvailable, fitUnit, parseFoodText, type Suggestion } from '../lib/ai'
@@ -27,6 +28,29 @@ export function QuantityPicker({ product, initial, onClose, onConfirm, onDelete,
   onConfirm: (v: { qty: number; unitLabel: string; grams: number }) => void
   onDelete?: () => void
   confirmLabel?: string
+}) {
+  // A pot can get its weight from here, so the picker follows the stored product after editing.
+  const [current, setCurrent] = useState(product)
+  const [editPot, setEditPot] = useState(false)
+  if (editPot) {
+    return <RecipeEditor initial={current} onClose={async () => {
+      const fresh = current.id != null ? await db.products.get(current.id) : undefined
+      if (fresh) setCurrent(fresh)
+      setEditPot(false)
+    }} />
+  }
+  return <QuantityPickerInner key={current.units.map((u) => u.name + u.grams).join()} product={current} initial={initial} onClose={onClose}
+    onConfirm={onConfirm} onDelete={onDelete} confirmLabel={confirmLabel} onAddWeight={current.recipe && unitOnly(current) ? () => setEditPot(true) : undefined} />
+}
+
+function QuantityPickerInner({ product, initial, onClose, onConfirm, onDelete, confirmLabel, onAddWeight }: {
+  product: Product
+  initial?: { qty: number; unitLabel: string }
+  onClose: () => void
+  onConfirm: (v: { qty: number; unitLabel: string; grams: number }) => void
+  onDelete?: () => void
+  confirmLabel: string
+  onAddWeight?: () => void
 }) {
   const defUnit = product.units[0]?.name ?? GRAM_UNIT
   const [unitLabel, setUnit] = useState(initial?.unitLabel ?? defUnit)
@@ -56,6 +80,12 @@ export function QuantityPicker({ product, initial, onClose, onConfirm, onDelete,
       </div>
       {unitLabel !== GRAM_UNIT && !noGrams && <p className="muted center">{fmt(grams)} ג'</p>}
       <MacroLine t={scale(product.per100, grams)} />
+      {onAddWeight && (
+        <p className="muted small center">
+          הסיר נשמר בלי משקל, אז אפשר לרשום רק במנות.{' '}
+          <button type="button" className="link" onClick={onAddWeight}>להוסיף משקל (גם משוער) ולרשום בגרמים</button>
+        </p>
+      )}
     </Sheet>
   )
 }

@@ -58,9 +58,29 @@ export function recipeNutrition(ingredients: { per100: Nutrients; grams: number 
   return { ...fromPerUnit(perPortion, PORTION, net ? round(net / n) : undefined), total }
 }
 
-/** Net cooked weight: weighed minus the empty pot. undefined when not weighed or not positive. */
-export function netWeight(weighed?: number, potGrams?: number): number | undefined {
+/** Net cooked weight of the whole pot: weighed minus the empty pot, plus what was eaten before weighing. */
+export function netWeight(weighed?: number, potGrams?: number, eatenBefore = 0): number | undefined {
   if (!weighed) return undefined
   const net = weighed - (potGrams ?? 0)
-  return net > 0 ? net : undefined
+  return net > 0 ? net + Math.max(0, eatenBefore) : undefined
+}
+
+/**
+ * Dry grains absorb water: cooked ≈ dry × factor (USDA FoodData Central dry vs cooked servings;
+ * pasta ≈ 2.2–2.5, white rice ≈ 2.5–3, lentils ≈ 2.4). Cooking time changes it, so the result is an estimate.
+ */
+const YIELD: [RegExp, number][] = [
+  [/פסטה|ספגטי|אטריות|פנה|פוזילי|מקרוני|לזניה|נודלס/, 2.3],
+  [/אורז|קינואה|בורגול|כוסמת|פתיתים|קוסקוס/, 2.6],
+  [/עדשים|חומוס יבש|שעועית יבשה|גרגרי חומוס/, 2.4],
+]
+/** Estimated cooked weight from the raw ingredients: dry grains × their yield, everything else as is. */
+export function estimateCookedGrams(items: { name: string; grams: number }[]): { grams: number; grains: boolean } {
+  let grams = 0, grains = false
+  for (const it of items) {
+    const f = /מבושל|מוכן|קפוא/.test(it.name) ? undefined : YIELD.find(([re]) => re.test(it.name))?.[1]
+    if (f) grains = true
+    grams += it.grams * (f ?? 1)
+  }
+  return { grams: Math.round(grams / 10) * 10, grains }
 }
