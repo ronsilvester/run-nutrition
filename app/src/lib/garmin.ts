@@ -89,7 +89,8 @@ export function syncGarmin(): Promise<void> {
         if (end < to) await db.settings.update('garmin', { lastSyncDate: end })
         from = addDays(end, 1)
       }
-      await pushPendingWeights()
+      // A weigh-in Garmin refuses stays pending for the next sync; it must not fail the data sync.
+      await pushPendingWeights().catch(() => {})
       await db.settings.update('garmin', { lastSyncDate: to, lastSyncAt: Date.now(), lastError: undefined })
       set({ running: false })
     } catch (e) {

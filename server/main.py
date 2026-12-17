@@ -185,8 +185,12 @@ def weight(body: WeightBody, authorization: str | None = Header(None)) -> dict:
     if FAKE:
         return {"ok": True, "tokens": None}
     g, old = garmin_client(body.tokens)
-    res = safe(g.add_weigh_in, round(body.kg, 2), "kg", f"{body.date.isoformat()}T08:00:00")
-    if res is None:
+    # Garmin answers a saved weigh-in with 204 No Content, which add_weigh_in returns as None –
+    # so only an exception means it failed.
+    try:
+        g.add_weigh_in(round(body.kg, 2), "kg", f"{body.date.isoformat()}T08:00:00")
+    except Exception as e:
+        log.warning("add_weigh_in failed: %s", type(e).__name__)
         raise HTTPException(502, "garmin_weight_failed")
     return {"ok": True, "tokens": rotated(g, old)}
 
