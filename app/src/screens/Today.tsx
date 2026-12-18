@@ -314,7 +314,7 @@ export function summary(w: Workout): string {
 function EntryRow({ e, onEdit }: { e: FoodEntry; onEdit: (e: FoodEntry) => void }) {
   return (
     <button className="list-item" onClick={() => onEdit(e)}>
-      <span>{e.name} <span className="muted small">· {e.qty} {e.unitLabel}</span></span>
+      <span>{e.name} <span className="muted small">· {e.estimate ? 'משוער' : `${e.qty} ${e.unitLabel}`}</span></span>
       <span className="muted small">{fmt(scale(e.per100, e.grams).kcal)} קק"ל</span>
     </button>
   )

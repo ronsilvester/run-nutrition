@@ -79,6 +79,8 @@ export interface FoodEntry {
   mealId?: string
   mealName?: string
   createdAt: number
+  /** A one-off rough estimate (title + kcal/carbs/protein), not tied to a product. */
+  estimate?: boolean
 }
 
 export interface TemplateItem {

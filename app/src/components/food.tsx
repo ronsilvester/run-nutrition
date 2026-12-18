@@ -8,7 +8,7 @@ import type { FoodEntry, MealTemplate, Product, TemplateItem } from '../types'
 import { ProductEditor } from './ProductEditor'
 import { ProductFinder } from './ProductFinder'
 import { RecipeEditor } from './Recipe'
-import { Segmented, Sheet } from './ui'
+import { NumField, Segmented, Sheet } from './ui'
 import { unitOnly } from '../lib/recipe'
 import { aiAvailable, fitUnit, parseFoodText, type Suggestion } from '../lib/ai'
 
@@ -105,12 +105,59 @@ export async function logProduct(date: string, product: Product, qty: number, un
   }
 }
 
+/**
+ * A one-off estimate: a title and kcal / carbs / protein, nothing saved as a product.
+ * Fat is not asked; it gets the energy left after carbs and protein (Atwater 4/4/9) so the totals stay consistent.
+ */
+export function QuickEstimate({ date, entry, onClose }: { date: string; entry?: FoodEntry; onClose: () => void }) {
+  const [name, setName] = useState(entry?.name ?? '')
+  const [kcal, setKcal] = useState<number | undefined>(entry ? Math.round(entry.per100.kcal) : undefined)
+  const [carbs, setCarbs] = useState<number | undefined>(entry ? Math.round(entry.per100.carbs) : undefined)
+  const [protein, setProtein] = useState<number | undefined>(entry ? Math.round(entry.per100.protein) : undefined)
+  const [saving, setSaving] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const ok = !!name.trim() && kcal != null && kcal > 0 && carbs != null && carbs >= 0 && protein != null && protein >= 0 && !saving
+  const tooMuch = ok && 4 * (carbs! + protein!) > kcal! * 1.1
+
+  async function save() {
+    if (!ok) return
+    setSaving(true)
+    const per100 = { kcal: kcal!, carbs: carbs!, protein: protein!, fat: Math.max(0, Math.round((kcal! - 4 * carbs! - 4 * protein!) / 9)), fiber: null, iron: null, calcium: null }
+    if (entry?.id != null) await db.food.update(entry.id, { name: name.trim(), per100 })
+    else await db.food.add({ date, name: name.trim(), qty: 1, unitLabel: 'ארוחה', grams: 100, per100, unitOnly: true, estimate: true, createdAt: Date.now() })
+    onClose()
+  }
+  async function copyPrompt() {
+    const text = `תעריכי בבקשה קלוריות, פחמימות (גרם) וחלבון (גרם) לארוחה הזו: ${name.trim() || '…'}. תני מספר אחד לכל ערך, בלי טווחים.`
+    try { await navigator.clipboard.writeText(text); setCopied(true) } catch { /* clipboard blocked: nothing to do */ }
+  }
+
+  return (
+    <Sheet title={entry ? 'עריכת הערכה' : 'רישום משוער'} onClose={onClose}
+      footer={<>
+        {entry?.id != null && <button className="btn danger" onClick={async () => { await db.food.delete(entry.id!); onClose() }}>מחיקה</button>}
+        <button className="btn primary grow" disabled={!ok} onClick={save}>{entry ? 'עדכון' : 'הוספה'}</button>
+      </>}>
+      <p className="muted small">לארוחה חד-פעמית שאי אפשר לשקול. שום דבר לא נשמר כמוצר.</p>
+      <label className="field"><span>מה אכלתי</span><input value={name} placeholder="למשל: ארוחת שישי אצל ההורים" onChange={(e) => setName(e.target.value)} /></label>
+      <button type="button" className="link" onClick={copyPrompt}>{copied ? 'הועתק ✓ – להדביק בצ׳אט עם הבינה המלאכותית' : 'העתקת שאלה לבינה המלאכותית'}</button>
+      <NumField label="קלוריות" suffix='קק"ל' value={kcal} onChange={setKcal} />
+      <NumField label="פחמימות" suffix="ג'" value={carbs} onChange={setCarbs} />
+      <NumField label="חלבון" suffix="ג'" value={protein} onChange={setProtein} />
+      {tooMuch && <p className="note warn-note">⚠ הפחמימות והחלבון לבד כבר נותנים יותר קלוריות ממה שכתוב. כדאי לבדוק את המספרים.</p>}
+    </Sheet>
+  )
+}
+
 /** Full add-food flow: find → (create) → amount → log. */
 export function AddFood({ date, onClose }: { date: string; onClose: () => void }) {
   const [draft, setDraft] = useState<ProductDraft | null>(null)
   const [picked, setPicked] = useState<Product | null>(null)
   const [mode, setMode] = useState<'single' | 'meal'>('single')
   const [parsed, setParsed] = useState<Suggestion[]>([])
+  const [quick, setQuick] = useState(false)
+
+  if (quick) return <QuickEstimate date={date} onClose={onClose} />
 
   if (mode === 'meal') return <MealBuilder date={date} onClose={onClose} onSingle={() => setMode('single')} initial={parsed} />
 
@@ -125,6 +172,7 @@ export function AddFood({ date, onClose }: { date: string; onClose: () => void }
     <Sheet title="הוספת אוכל" onClose={onClose}>
       <FreeText onParsed={(sg) => { setParsed(sg); setMode('meal') }} />
       <Segmented value={mode} onChange={setMode} options={[['single', 'פריט בודד'], ['meal', 'ארוחה (כמה פריטים)']]} />
+      <button className="btn wide" onClick={() => setQuick(true)}>רישום משוער – כותרת וערכים בערך</button>
       <ProductFinder onPickSaved={setPicked} onNewDraft={setDraft} />
     </Sheet>
   )
@@ -132,6 +180,11 @@ export function AddFood({ date, onClose }: { date: string; onClose: () => void }
 
 /** Edit an already logged entry. */
 export function EditEntry({ entry, onClose }: { entry: FoodEntry; onClose: () => void }) {
+  if (entry.estimate) return <QuickEstimate date={entry.date} entry={entry} onClose={onClose} />
+  return <EditProductEntry entry={entry} onClose={onClose} />
+}
+
+function EditProductEntry({ entry, onClose }: { entry: FoodEntry; onClose: () => void }) {
   const product = useLiveQuery(async () => (entry.productId != null ? (await db.products.get(entry.productId)) ?? null : null), [entry.productId])
   if (product === undefined) return null
   // Product deleted since: allow grams-only edit using the snapshot.
